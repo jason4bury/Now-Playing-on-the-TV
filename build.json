@@ -1,0 +1,21 @@
+{
+  "AppName": "Now Playing on the TV",
+  "EntryScript": "src\\Now-Playing-on-the-TV.ps1",
+  "Icon": "assets\\Now-Playing-on-the-TV.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Now-Playing-on-the-TV.ps1": "src\\Now-Playing-on-the-TV.ps1",
+      "New-NowPlayingOnTheTVShortcut.ps1": "src\\New-NowPlayingOnTheTVShortcut.ps1",
+      "Now Playing on the TV.cmd": "release\\Now Playing on the TV.cmd",
+      "assets\\Now-Playing-on-the-TV.ico": "assets\\Now-Playing-on-the-TV.ico",
+      "assets\\Now-Playing-on-the-TV.png": "assets\\Now-Playing-on-the-TV.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE"
+    },
+    "Shortcut": "New-NowPlayingOnTheTVShortcut.ps1"
+  }
+}

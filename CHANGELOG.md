@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with versions numbered
+`<major>.<minor>` and a two-digit minor (v1.00, v1.01 ... v1.10) to match the release folder names.
+
+## [Unreleased]
+
+## [1.00] - 2026-12-13
+First release.
+
+### Added
+- Reads the song playing on the PC from Windows' media controls (title, artist, album, cover, position and length, playing or paused, and the app playing it), so most music players and browsers work. When several are open, the one playing wins.
+- Show on TV: finds Chromecasts on the network (mDNS), remembers the one used last, and opens a full-screen page on it through DashCast (the Quiz Maker approach, including waiting for DashCast to be ready). Stop puts the TV back to its usual screen. Asks first if the TV is showing another app, or seems to be in standby.
+- A small web server on the PC (port 8781 or the next free one) for the TV page, what's playing and the cover. The page asks once a second and moves the progress bar between times by itself.
+- The TV page: large cover or a drawn record, title, artist, album, progress bar with times, Paused sign, the app it's from, and a background in deep cyan with a hint of the cover's colours. Song changes fade across. A calm clock and date when nothing is playing.
+- Ticks: Keep showing the song while it's paused (otherwise the clock after a minute paused), and Clock in the corner.
+- Gentle drift of the page every minute, to look after OLED screens.
+- Spots the TV being switched off, another app taking over, the network dropping and the TV not reaching the PC (Windows Firewall), with Try again.
+- Players' logos sent instead of a cover are spotted (the same picture with songs from different albums) and left out.
+- Preview in browser; Settings for the look and a Chromecast's address that isn't found by itself (with a Clear button).
+- Sound on the TV, the user's choice: Picture only; This PC's sound (WASAPI loopback capture of whatever the PC plays, sent live to the TV page and played there with Web Audio, about a second behind; optional muting of the PC's speakers while the TV plays it, turned back on at Stop, at close and at the next start after a crash, never unmuting speakers the user muted); or My music files (the TV page plays the files itself from the app's web server, with byte ranges).
+- My music files: Add songs, Add folder (the Windows 11 folder picker; folders inside it too), Add playlist (.m3u/.m3u8, relative paths, missing songs counted), Remove, Remove folder, Clear list (files are never deleted); Play/Pause, Previous (back to the start first after a few seconds), Next, Shuffle, double-click to play; each file's own tags and cover (or the folder's cover.jpg/folder.jpg); songs the TV can't play are skipped; the list is remembered. MP3, M4A, AAC, FLAC, Ogg, Opus, WAV and WebM.
+- A page open on the PC itself (Preview in browser) never plays the PC's own sound back.
+- Light, Dark or the same as Windows; Deep cyan colour (#0E7490); slim rounded scroll bars; Help (F1); About; remembers the window's size and place. Settings in %APPDATA%\Now Playing on the TV.
