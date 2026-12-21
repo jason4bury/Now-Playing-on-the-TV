@@ -32,8 +32,8 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Now Playing on the TV v<version>".
 $script:AppName     = 'Now Playing on the TV'
-$script:AppVersion  = '1.00'
-$script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files'
+$script:AppVersion  = '1.01'
+$script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Now-Playing-on-the-TV'
 $script:IsPrivate   = $false   # private tools keep their data in <project>\Data, inside the vault
@@ -270,7 +270,7 @@ public static class CastServer {
     public static string Report = "", LocalReport = "";
     public static long ReportAt;
     static string songPath;
-    /// <summary>The music file the TV plays now (My music files), served at /song.</summary>
+    /// <summary>The music file or music video the TV plays now (My music files), served at /song.</summary>
     public static void SetSong(string path) { lock (gate) songPath = path; }
 
     public static bool Running { get { return listener != null; } }
@@ -421,12 +421,14 @@ public static class CastServer {
     static string AudioType(string p) {
         switch (Path.GetExtension(p).ToLowerInvariant()) {
             case ".mp3": return "audio/mpeg";
-            case ".m4a": case ".mp4": return "audio/mp4";
+            case ".m4a": return "audio/mp4";
+            case ".mp4": case ".m4v": case ".mov": return "video/mp4";
+            case ".mkv": return "video/x-matroska";
             case ".aac": return "audio/aac";
             case ".flac": return "audio/flac";
             case ".ogg": case ".oga": case ".opus": return "audio/ogg";
             case ".wav": return "audio/wav";
-            case ".webm": return "audio/webm";
+            case ".webm": return "video/webm";
         }
         return "application/octet-stream";
     }
@@ -1063,6 +1065,9 @@ function Get-AppSetting {
         SongIndex    = 0          # the song in the list played last
         Shuffle      = $false
         MusicFolder  = ''         # where Add songs, Add folder and Add playlist last looked
+        VideoLook    = ''         # where Add videos and Add video folder last looked
+        VideoFolder  = ''         # the music videos folder, for "Play the music video when there is one" (starts blank)
+        PreferVideo  = $false     # play a song's music video, from VideoFolder, when there is one
     }
     if (Test-Path -LiteralPath $script:SettingsPath) {
         try {
@@ -1070,7 +1075,7 @@ function Get-AppSetting {
             foreach ($p in $j.PSObject.Properties) {
                 if (-not $s.Contains($p.Name)) { continue }
                 switch ($p.Name) {
-                    { $_ -in 'KeepPaused', 'ShowClock', 'MutePc', 'MutedByApp', 'Shuffle' } { $s[$p.Name] = [bool]$p.Value }
+                    { $_ -in 'KeepPaused', 'ShowClock', 'MutePc', 'MutedByApp', 'Shuffle', 'PreferVideo' } { $s[$p.Name] = [bool]$p.Value }
                     { $_ -in 'PlayerLogos', 'Songs' } { $s[$p.Name] = @(@($p.Value) | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
                     'SongIndex' { try { $s.SongIndex = [int]$p.Value } catch { Write-Verbose 'bad song index' } }
                     'CastPort' { try { $s.CastPort = [int]$p.Value } catch { Write-Verbose 'bad port' } }
@@ -1465,7 +1470,7 @@ function Show-About {
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
 WHAT IT DOES
-Now Playing on the TV shows the song playing on this PC full screen on your TV: the cover, the title, the artist and the album, a bar showing how far through the song it is, and whether it's playing or paused. The TV changes by itself when the song does. If you like, the TV can play the sound too: either whatever this PC is playing, or songs from your own music files (see SOUND ON THE TV). It works with any TV that has a Chromecast, or Chromecast built in (Google TV and Android TV sets, and many others).
+Now Playing on the TV shows the song playing on this PC full screen on your TV: the cover, the title, the artist and the album, a bar showing how far through the song it is, and whether it's playing or paused. The TV changes by itself when the song does. If you like, the TV can play the sound too: either whatever this PC is playing, or songs and music videos from your own files (see SOUND ON THE TV). It works with any TV that has a Chromecast, or Chromecast built in (Google TV and Android TV sets, and many others).
 
 WHERE THE SONG COMES FROM
 It reads what's playing from Windows' own media controls: the same ones that show the song when you press a volume key. So it works with most music players and with music in a web browser: Spotify, Media Player, iTunes, foobar2000, MusicBee, VLC, YouTube Music in Edge or Chrome, and many more. The app playing it is shown under the song. If two players are open, it shows the one Windows has picked (normally the one you used last), or the one that's playing.
@@ -1481,14 +1486,25 @@ SOUND ON THE TV
 "Sound on the TV" (in the ON THE TV box) picks what the TV plays:
 Picture only: the TV shows the song and the sound stays on this PC, as before.
 This PC's sound: whatever this PC is playing comes out of the TV too, from any player or web browser. The TV is about a second behind the PC, so for a while you may hear both. Tick "Mute this PC's speakers while the TV plays the sound" so you only hear the TV. The speakers are turned back on when you click Stop, pick another choice or close the app (and the next time the app starts, if it was closed in a hurry). Speakers you muted yourself are left muted.
-My music files: the TV plays songs from your own list itself, so the PC only has to stay switched on. The list is on the right of the window (see MY MUSIC FILES).
+My music files: the TV plays songs and music videos from your own list itself, so the PC only has to stay switched on. The list is on the right of the window (see MY MUSIC FILES and MUSIC VIDEOS).
 The TV's own volume sets how loud it is. If you hear nothing, turn the TV up, and check the TV isn't muted.
 
 MY MUSIC FILES
-Add songs adds music files, Add folder adds every music file in a folder (and the folders inside it), and Add playlist adds the songs in an .m3u or .m3u8 playlist. Remove takes the picked songs out of the list, Remove folder takes out every song from the picked song's folder, and Clear list empties it. Nothing is ever deleted: the files stay where they are.
+Add songs adds music files, Add folder adds every music file in a folder (and the folders inside it), and Add playlist adds the songs (and any music videos) in an .m3u or .m3u8 playlist. Add videos and Add video folder add music videos (see MUSIC VIDEOS). Songs and videos can be mixed in one list: a note in front of a line is a song, and a film strip is a music video. Remove takes the picked songs out of the list, Remove folder takes out every song from the picked song's folder, and Clear list empties it. Nothing is ever deleted: the files stay where they are.
 Play starts the list on the TV (it shows the song on the TV first, if it isn't showing already), and becomes Pause while it plays. Previous goes back a song (or to the start of the song, if it's been playing a few seconds), Next skips one, and Shuffle plays the list in a random order. Double-click a song to play it.
+The TV's remote: if your TV passes the remote's buttons on to the page, Play/Pause (or OK) pauses and plays, and Next and Previous (or right and left) skip. Not every TV does: if nothing happens, use the buttons here.
+
 The TV can play MP3, M4A (AAC), FLAC, Ogg, Opus, WAV and WebM files. Windows Media (WMA) files can't be played by the TV, so they aren't added. If the TV can't play a song, it's skipped.
 The TV page shows each song's title, artist, album and cover from the file itself, or the folder's cover picture (cover.jpg or folder.jpg).
+
+MUSIC VIDEOS
+The TV plays a music video full screen, with the title and artist in a banner along the bottom for the first few seconds, and a Paused sign while it's paused. The clock in the corner isn't shown over a video.
+Add videos adds music videos to the list, and Add video folder adds every music video in a folder (and the folders inside it). The title and artist come from the file's name, when it's named "Artist - Title" (such as ABBA - Waterloo.mp4).
+The TV can play MP4 videos (the usual kind, with H.264 pictures and AAC sound), and WebM and MKV videos it can show. Other kinds (such as MPG, AVI and WMV) aren't added: a video converter can turn them into MP4. If the TV can't play a video, or plays it with sound but no picture, it's skipped. If a video file has no sound in it at all (some downloaded videos don't), the app says so; a song playing as its music video plays as the song instead.
+
+Play the music video when there is one: tick this and a song in the list plays as its music video, if your music videos folder has one. The first time, you're asked where your music videos are (Settings has the folder, with Browse and Clear). Videos are matched by artist and title: "The Beatles"
+ matches "Beatles", "&" matches "and", and notes such as "(Remastered 2011)", "(Official Video)" or "feat. Someone" are left out. A song with a music video has a film strip after its note in the list. If the TV can't play the video, the song itself plays instead.
+Music videos are often smaller than a modern TV's screen (many older ones are 480 lines), so they may look soft on a big TV. That's the video, not the app.
 
 THE TV PAGE
 The TV shows a large cover (or a drawn record, if the song has no cover), the title, the artist and the album, the time gone and the length of the song, and a Paused sign while it's paused. The background takes a hint of the cover's colours.
@@ -1514,10 +1530,11 @@ KEYBOARD
 F1: this Help.
 
 SETTINGS
-Settings has the look (Light, Dark or the same as Windows, the start setting; used from the next start) and the address of a Chromecast that isn't found by itself.
+Settings has the look (Light, Dark or the same as Windows, the start setting; used from the next start), your music videos folder (for "Play the music video when there is one") and the address of a Chromecast that isn't found by itself.
 
 WHERE YOUR SETTINGS ARE KEPT
-The TV you picked, the ticks, the sound choice, your list of music files (where they are, not the files) and where the window was are kept on this PC in %APPDATA%\Now Playing on the TV\settings.json. Nothing is sent anywhere except to your own TV, on your own network.
+The TV you picked, the ticks, the sound choice, your list of music files and videos (where they are, not the files), your music videos folder and where the window was are kept on this PC in %APPDATA%\Now Playing on the TV\settings.json. Nothing is sent anywhere except to your own TV, on your own network.
+
 '@
 
 function Show-Help {
@@ -1762,6 +1779,16 @@ $script:TvPageTemplate = @'
   #date { font-size: 3.8vh; color: #CBE8EE; margin-top: 1vh; }
   #nothing { font-size: 2.4vh; letter-spacing: .32em; color: {{LIGHT}}; margin-top: 6vh; font-weight: 600; }
   #nothing2 { font-size: 2.3vh; color: {{SOFT}}; margin-top: 1.6vh; }
+  #vid { background: #000; opacity: 0; transition: opacity .7s ease; }
+  #vid video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #banner { position: absolute; left: 5vw; bottom: 9vh; max-width: 72vw; padding: 2.2vh 3.4vh 2.6vh 3vh; border-radius: 1.4vh; box-sizing: border-box;
+            background: rgba(3,12,15,.74); border-left: .7vh solid {{BAR}}; opacity: 0; transform: translateY(2vh); transition: opacity 1s ease, transform 1s ease; }
+  #banner.on { opacity: 1; transform: none; }
+  #blabel { font-size: 1.8vh; letter-spacing: .32em; font-weight: 600; color: {{LIGHT}}; }
+  #btitle { font-size: 5.4vh; font-weight: 700; line-height: 1.12; margin-top: .9vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bartist { font-size: 3.4vh; color: #DDF2F6; margin-top: .5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #vpaused { position: absolute; top: 5vh; right: 5vw; display: none; font-size: 2.5vh; font-weight: 600; letter-spacing: .12em; padding: .7vh 2vh; border-radius: 4vh; background: rgba(0,0,0,.62); }
+  #vid.paused #vpaused { display: block; }
 </style></head>
 <body>
 <div id="bg" class="fill"></div><div id="tint" class="fill"></div>
@@ -1785,12 +1812,35 @@ $script:TvPageTemplate = @'
   </div>
 </div>
 <div id="idle" class="fill stage"><div id="bigclock"></div><div id="date"></div><div id="nothing">NOTHING PLAYING</div><div id="nothing2">Play some music on the PC and it shows here</div></div>
+<div id="vid" class="fill"><div id="banner"><div id="blabel">MUSIC VIDEO</div><div id="btitle"></div><div id="bartist"></div></div><div id="vpaused">&#10074;&#10074;&nbsp; PAUSED</div></div>
 <div id="clock"></div>
 <script>
 var st = null, gotAt = 0, view = '', songKey = '', coverVer = -1, fails = 0, polling = false, pollTimer = null;
 // ---- Sound: this PC's sound (a live stream played with Web Audio), or a music file (an audio element) ----
 var ac = null, pcOn = false, pcGen = 0, pcBytes = 0, pcNext = 0, pcHeld = null, pcEl = null, pcNote = '';
 var player = null, playSeq = -1, fileErr = 0, playBlocked = '';
+// A music video's picture plays in a muted video element, kept in step with the audio element that plays its sound
+// (on a Chromecast, a video element in DashCast's page shows the picture but its sound isn't heard).
+var vplayer = null, vidOn = false, bannerSeq = -1, bannerTimer = null;
+// The TV's remote: Play/Pause, Next and Previous presses that reach this page are passed to the PC with the next question
+// (rk: a count and what was pressed, so each press is acted on once; kl: the last key seen, to find out what the TV sends).
+var keyCount = 0, keyWhat = '', keyLast = '';
+function remote(what) { keyCount++; keyWhat = what; pollNow(); }
+document.addEventListener('keydown', function (e) {
+  var k = e.key || ('code' + e.keyCode);
+  keyLast = k;
+  if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause' || k === 'Enter' || k === ' ' || k === 'Play' || k === 'Pause' || e.keyCode === 179 || e.keyCode === 13) { remote('pp'); e.preventDefault(); }
+  else if (k === 'MediaTrackNext' || k === 'MediaFastForward' || k === 'ArrowRight' || e.keyCode === 176) { remote('next'); e.preventDefault(); }
+  else if (k === 'MediaTrackPrevious' || k === 'MediaRewind' || k === 'ArrowLeft' || e.keyCode === 177) { remote('prev'); e.preventDefault(); }
+}, true);
+if (navigator.mediaSession && navigator.mediaSession.setActionHandler) {
+  try {
+    navigator.mediaSession.setActionHandler('play', function () { keyLast = 'session:play'; remote('pp'); });
+    navigator.mediaSession.setActionHandler('pause', function () { keyLast = 'session:pause'; remote('pp'); });
+    navigator.mediaSession.setActionHandler('nexttrack', function () { keyLast = 'session:next'; remote('next'); });
+    navigator.mediaSession.setActionHandler('previoustrack', function () { keyLast = 'session:prev'; remote('prev'); });
+  } catch (e) {}
+}
 function audioCtx() {
   if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); }
   if (ac.state === 'suspended' && ac.resume) { try { ac.resume(); } catch (e) {} }
@@ -1843,27 +1893,58 @@ function pcStop() {
   if (pcEl) { try { pcEl.pause(); pcEl.src = ''; } catch (e) {} pcEl = null; }
 }
 function fileTick() {
-  if (!st || st.sound !== 'files' || !st.seq) { if (player && !player.paused) player.pause(); return; }
+  if (!st || st.sound !== 'files' || !st.seq) { if (player && !player.paused) player.pause(); if (vplayer && !vplayer.paused) vplayer.pause(); return; }
   if (!player) {
     player = new Audio(); player.preload = 'auto';
     player.onended = function () { pollNow(); };
     player.onerror = function () { fileErr = player.error ? player.error.code : 1; pollNow(); };
+    // A music video whose picture can't be shown (an error, or no picture after a few seconds): error 5, so it's skipped.
+    player.onplaying = function () {
+      var seq = playSeq;
+      setTimeout(function () {
+        if (seq === playSeq && st && st.video && !fileErr && !player.paused && vplayer && vplayer.videoWidth === 0) { fileErr = 5; player.pause(); vplayer.pause(); pollNow(); }
+      }, 4000);
+    };
   }
-  if (st.seq !== playSeq) { playSeq = st.seq; fileErr = 0; playBlocked = ''; player.src = 'song?s=' + st.seq; try { player.load(); } catch (e) {} }
+  if (!vplayer) {
+    vplayer = document.createElement('video'); vplayer.preload = 'auto'; vplayer.muted = true;
+    vplayer.setAttribute('muted', ''); vplayer.setAttribute('playsinline', '');
+    vplayer.onerror = function () { if (st && st.video && playSeq === st.seq && vplayer.getAttribute('src')) { fileErr = 5; player.pause(); pollNow(); } };
+    $('vid').insertBefore(vplayer, $('banner'));
+  }
+  if (st.seq !== playSeq) {
+    playSeq = st.seq; fileErr = 0; playBlocked = '';
+    player.src = 'song?s=' + st.seq; try { player.load(); } catch (e) {}
+    if (st.video) { vplayer.src = 'song?s=' + st.seq + '&picture=1'; try { vplayer.load(); } catch (e) {} }
+    else if (vplayer.getAttribute('src')) { vplayer.removeAttribute('src'); try { vplayer.load(); } catch (e) {} }
+  }
   if (st.playing && player.paused && !player.ended && !fileErr) {
     var p = player.play(); if (p && p.catch) p.catch(function (e) { playBlocked = e.name || 'blocked'; });
   }
   if (!st.playing && !player.paused) player.pause();
+  syncPicture();
+}
+function syncPicture() {
+  // The picture follows the sound: playing or paused with it, and put back in step if it drifts more than a third of a second.
+  if (!vplayer || !player || !st || !st.video || !vplayer.getAttribute('src')) return;
+  if (player.paused || player.ended || fileErr) { if (!vplayer.paused) vplayer.pause(); return; }
+  if (vplayer.readyState < 1) return;
+  var d = vplayer.currentTime - player.currentTime;
+  if (Math.abs(d) > 0.35) { try { vplayer.currentTime = player.currentTime + 0.1; } catch (e) {} }
+  if (vplayer.paused) { var q = vplayer.play(); if (q && q.catch) q.catch(function () {}); }
 }
 function audioTick() {
   if (st && st.sound === 'pc') pcStart(st.rate); else pcStop();
   fileTick();
 }
 function report() {
-  var q = '&au=' + (ac ? ac.state : 'none') + '&ab=' + pcBytes + '&pb=' + encodeURIComponent(playBlocked) + '&pn=' + pcNote;
+  var q = '&au=' + (ac ? ac.state : 'none') + '&ab=' + pcBytes + '&pb=' + encodeURIComponent(playBlocked) + '&pn=' + pcNote +
+          '&rk=' + keyCount + '.' + keyWhat + '&kl=' + encodeURIComponent(keyLast);
   if (player) {
     q += '&fs=' + playSeq + '&ft=' + (player.currentTime || 0).toFixed(2) + '&fd=' + (isFinite(player.duration) ? player.duration.toFixed(2) : 0) +
-         '&fe=' + (player.ended ? 1 : 0) + '&fx=' + fileErr + '&fp=' + (player.paused ? 1 : 0);
+         '&fe=' + (player.ended ? 1 : 0) + '&fx=' + fileErr + '&fp=' + (player.paused ? 1 : 0) +
+         '&ad=' + (typeof player.webkitAudioDecodedByteCount === 'number' ? player.webkitAudioDecodedByteCount : -1) + '&am=' + (player.muted ? 1 : 0) + '&av=' + player.volume;
+    if (vplayer) q += '&vt=' + (vplayer.currentTime || 0).toFixed(2) + '&vw=' + (vplayer.videoWidth || 0) + '&vp=' + (vplayer.paused ? 1 : 0);
   } else q += '&fs=0';
   return q;
 }
@@ -1902,10 +1983,29 @@ function setCover(s) {
   img.onerror = function () { $('cover').style.display = 'none'; $('record').style.display = 'block'; };
   img.src = 'cover?v=' + s.cover;
 }
+function videoTick(showSong) {
+  // A music video: full screen, with the title and artist in a banner for the first few seconds, and a Paused sign.
+  var on = st.sound === 'files' && st.video && showSong;
+  if (on !== vidOn) { vidOn = on; $('vid').style.opacity = on ? 1 : 0; }
+  if (!on) { if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; } $('banner').className = ''; return; }
+  $('vid').className = st.playing ? 'fill' : 'fill paused';
+  if (bannerSeq !== st.seq && player && playSeq === st.seq && player.currentTime > 0.3) {
+    bannerSeq = st.seq;
+    $('btitle').textContent = st.title || '';
+    $('bartist').textContent = st.artist || '';
+    $('banner').className = 'on';
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { $('banner').className = ''; bannerTimer = null; }, 6500);
+  }
+}
 function tick() {
   if (!st) return;
+  syncPicture();
+
   var showSong = st.has && (st.playing || st.keep || st.pausedFor < 60);
-  $('clock').style.opacity = st.clock && view === 'song' ? 1 : 0;
+  videoTick(showSong);
+  $('clock').style.opacity = st.clock && view === 'song' && !vidOn ? 1 : 0;
+
   $('clock').textContent = st.time;
   $('bigclock').textContent = st.time; $('date').textContent = st.date;
   if (st.idle) $('nothing2').textContent = st.idle;
@@ -1992,6 +2092,13 @@ STYLES
       <Button x:Name="BtnClearAddress" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Small}" Margin="6,0,0,0" ToolTip="Empty the box"/>
       <TextBox x:Name="StAddress" Height="32" ToolTip="The Chromecast's address on your network"/>
     </DockPanel>
+    <TextBlock Text="Music videos folder" Style="{StaticResource Section}"/>
+    <TextBlock Text="For &quot;Play the music video when there is one&quot;. Videos named Artist - Title, in artist folders or not, such as Music Videos\ABBA\ABBA - Waterloo.mp4." Foreground="{Soft}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+    <DockPanel>
+      <Button x:Name="BtnClearVideo" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Small}" Margin="6,0,0,0" ToolTip="Empty the box"/>
+      <Button x:Name="BtnBrowseVideo" DockPanel.Dock="Right" Content="Browse..." Style="{StaticResource Small}" Margin="6,0,0,0" ToolTip="Pick the folder"/>
+      <TextBox x:Name="StVideoFolder" Height="32" ToolTip="The folder your music videos are in (the folders inside it are looked in too)"/>
+    </DockPanel>
     <TextBlock Text="Look" Style="{StaticResource Section}"/>
     <StackPanel Orientation="Horizontal">
       <RadioButton x:Name="StLight" Content="Light" GroupName="Look" Margin="0,4,22,0"/>
@@ -2014,9 +2121,20 @@ function Show-Settings {
     $w = New-XamlWindow $script:SettingsXaml $script:Window
     $w.Title = "$script:AppName Settings"
     $f = @{}
-    foreach ($n in 'StAddress', 'BtnClearAddress', 'StLight', 'StDark', 'StSystem', 'BtnSave', 'BtnClose', 'StMessage') { $f[$n] = $w.FindName($n) }
+    foreach ($n in 'StAddress', 'BtnClearAddress', 'StVideoFolder', 'BtnBrowseVideo', 'BtnClearVideo', 'StLight', 'StDark', 'StSystem', 'BtnSave', 'BtnClose', 'StMessage') { $f[$n] = $w.FindName($n) }
     $script:SetForm = $f
     $f.StAddress.Text = $script:Settings.ManualAddress
+    $f.StVideoFolder.Text = $script:Settings.VideoFolder
+    $f.BtnClearVideo.IsEnabled = [bool]$f.StVideoFolder.Text
+    $f.StVideoFolder.Add_TextChanged({ $sf = $script:SetForm; $sf.BtnClearVideo.IsEnabled = [bool]$sf.StVideoFolder.Text; $sf.StMessage.Text = '' })
+    $f.BtnClearVideo.Add_Click({ $script:SetForm.StVideoFolder.Clear(); [void]$script:SetForm.StVideoFolder.Focus() })
+    $f.BtnBrowseVideo.Add_Click({
+            $sf = $script:SetForm
+            $d = New-Object HomeTools.FolderDialog
+            $d.Description = 'Where are your music videos?'
+            $d.SelectedPath = if ($sf.StVideoFolder.Text -and (Test-Path -LiteralPath $sf.StVideoFolder.Text)) { $sf.StVideoFolder.Text } else { [Environment]::GetFolderPath('MyVideos') }
+            if ($d.ShowDialog([Windows.Window]::GetWindow($this)) -eq 'OK') { $sf.StVideoFolder.Text = $d.SelectedPath }
+        })
     switch ($script:Settings.Look) { 'Dark' { $f.StDark.IsChecked = $true } 'Light' { $f.StLight.IsChecked = $true } default { $f.StSystem.IsChecked = $true } }
     $f.BtnClearAddress.IsEnabled = [bool]$f.StAddress.Text
     $f.StAddress.Add_TextChanged({ $sf = $script:SetForm; $sf.BtnClearAddress.IsEnabled = [bool]$sf.StAddress.Text; $sf.StMessage.Text = '' })
@@ -2031,11 +2149,26 @@ function Show-Settings {
                 $sf.StMessage.Text = 'That isn''t an address. It looks like 192.168.1.50.'
                 return
             }
+            $vf = $sf.StVideoFolder.Text.Trim().Trim('"')
+            if ($vf -and -not (Test-Path -LiteralPath $vf -PathType Container)) {
+                $sf.StMessage.Foreground = Get-Brush 'Bad'
+                $sf.StMessage.Text = 'That music videos folder can''t be found.'
+                return
+            }
             $script:Settings.ManualAddress = $addr
+            $newVideos = $vf -ne [string]$script:Settings.VideoFolder
+            $script:Settings.VideoFolder = $vf
             $script:Settings.Look = if ($sf.StDark.IsChecked) { 'Dark' } elseif ($sf.StLight.IsChecked) { 'Light' } else { 'System' }
             Save-AppSetting
             Update-CastList
             $msg = 'Saved.'
+            if ($newVideos) {
+                if (-not $vf) { $script:Settings.PreferVideo = $false; $script:UI.ChkVideo.IsChecked = $false; Save-AppSetting }
+                $nv = Update-VideoIndex -Quiet
+                if ($vf) { $msg += " Found $nv music video$(if ($nv -ne 1) { 's' })." }
+                for ($i = 0; $i -lt $script:Songs.Count; $i++) { Update-SongLine $i }
+            }
+
             if ($script:Settings.Look -ne $script:StartLook) { $msg += ' The new look is used the next time the app starts.' }
             $sf.StMessage.Foreground = Get-Brush 'Good'
             $sf.StMessage.Text = $msg
@@ -2052,10 +2185,15 @@ function Show-Settings {
 #  how it's getting on with each /state request (Read-TvReport).
 # ---------------------------------------------------------------------------
 $script:AudioExtensions = @('.mp3', '.m4a', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav', '.webm')
+# Music videos the TV's web page can play: MP4 (H.264 and AAC, the usual kind), WebM and MKV (VP9, AV1 if the TV has it).
+# .webm is in both lists: a WebM file with a picture is a video, one without is a song (Read-SongTag tells which).
+$script:VideoExtensions = @('.mp4', '.m4v', '.mov', '.mkv', '.webm')
 $script:Songs = New-Object System.Collections.ArrayList
-$script:SongView = New-Object 'System.Collections.ObjectModel.ObservableCollection[string]'
+$script:SongView = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+$script:VideoIndex = @{}; $script:VideoIndexFolder = $null; $script:VideoFailed = @{}; $script:CurVideo = $false; $script:SubVideo = $null
+
 $script:Cur = -1; $script:SongSeq = 0; $script:FilePlaying = $false; $script:FilePos = 0.0; $script:FilePosAt = [DateTime]::UtcNow
-$script:FileLen = 0.0; $script:FileCover = $null; $script:FileCoverVer = 0; $script:EndedSeq = -1; $script:ErrorSeq = -1; $script:Errors = 0
+$script:FileLen = 0.0; $script:FileCover = $null; $script:FileCoverVer = 0; $script:EndedSeq = -1; $script:ErrorSeq = -1; $script:NoSoundSeq = -1; $script:Errors = 0
 $script:Order = @(); $script:TagNext = 0; $script:SoundNote = ''; $script:TvHearing = $false; $script:MuteFailed = $false
 
 function Get-SoundMode { return [string]$script:Settings.SoundMode }
@@ -2100,7 +2238,26 @@ function Set-PcMute([bool]$Mute) {
     }
 }
 
+function Invoke-TvRemote($Report) {
+    <# A press of the TV remote's Play/Pause, Next or Previous that reached the TV page (rk = count.what): acted on once each,
+       with My music files. The page only passes on what the TV gives it, so this works on some TVs and not others. #>
+    $rk = [string]$Report.rk
+    if (-not $rk -or $rk -notmatch '^(\d+)\.(\w*)$') { return }
+    $n = [int]$Matches[1]; $what = $Matches[2]
+    if ($null -eq $script:RemoteSeen -or $n -lt $script:RemoteSeen) { $script:RemoteSeen = $n; return }   # a new page: start counting from here
+    if ($n -eq $script:RemoteSeen) { return }
+    $script:RemoteSeen = $n
+    Write-AppLog "TV remote: $what (key $($Report.kl))"
+    if ((Get-SoundMode) -ne 'Files' -or -not $script:Songs.Count) { return }
+    switch ($what) {
+        'pp' { Switch-Play }
+        'next' { Move-Song 1 }
+        'prev' { Move-Song -1 }
+    }
+}
+
 function Update-Sound {
+
     <# Called by the timer: listens to this PC's sound while the TV is playing it, follows the music file the TV is playing,
        and mutes or unmutes this PC's speakers. #>
     $mode = Get-SoundMode
@@ -2122,6 +2279,8 @@ function Update-Sound {
             elseif ($since -gt 8 -and $r.au -eq 'suspended') { $note = 'The TV hasn''t started the sound yet.' }
         }
         if ($mode -eq 'Files') { $note = Update-FileFromReport $r }
+        Invoke-TvRemote $r
+
     }
     if ($note -ne $script:SoundNote) { $script:SoundNote = $note; Update-CastUi }
     Set-PcMute ($wantPc -and $script:Settings.MutePc -and $script:TvHearing)
@@ -2165,16 +2324,25 @@ function Set-FilesPanel([bool]$Show) {
 }
 
 # ---- My music files ----
-function New-SongItem([string]$Path) {
-    return [pscustomobject]@{ Path = $Path; Name = [IO.Path]::GetFileNameWithoutExtension($Path); Title = ''; Artist = ''; Album = ''; Length = 0.0; Tagged = $false }
+function New-SongItem([string]$Path, [string]$Kind) {
+    <# A line in the list: a song, or a music video (Kind 'Video'). Without a kind, the file's type says (a .webm is checked later). #>
+    if (-not $Kind) {
+        $ext = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+        $Kind = if ($script:VideoExtensions -contains $ext -and $ext -ne '.webm') { 'Video' } else { 'Song' }
+    }
+    return [pscustomobject]@{ Path = $Path; Name = [IO.Path]::GetFileNameWithoutExtension($Path); Title = ''; Artist = ''; Album = ''; Length = 0.0; Tagged = $false; Kind = $Kind }
 }
 
 function Get-SongText([int]$Index) {
+    <# What the list shows for a line: a note (song), a film (music video) or both (a song whose music video is played), and the name. #>
     $s = $script:Songs[$Index]
     $name = if ($s.Title) { $s.Title } else { $s.Name }
     if ($s.Artist) { $name += "  " + [char]0x2013 + "  $($s.Artist)" }
     $mark = if ($Index -eq $script:Cur) { [string][char]0x25B6 + '  ' } else { '' }
-    return "$mark$($Index + 1).  $name"
+    $icon = if ($s.Kind -eq 'Video') { [string][char]0xE714 }
+            elseif ($s.Tagged -and (Get-SongVideo $s)) { [string][char]0xE8D6 + ' ' + [char]0xE714 }
+            else { [string][char]0xE8D6 }
+    return [pscustomobject]@{ Text = "$mark$($Index + 1).  $name"; Icon = $icon }
 }
 
 function Update-SongList {
@@ -2187,7 +2355,11 @@ function Update-SongList {
 
 function Update-SongCount {
     $n = $script:Songs.Count
-    $script:UI.TxtSongCount.Text = if ($n -eq 1) { '1 song' } else { "$n songs" }
+    $v = @($script:Songs | Where-Object { $_.Kind -eq 'Video' }).Count
+    $parts = @()
+    if ($n - $v -or -not $v) { $parts += $(if ($n - $v -eq 1) { '1 song' } else { "$($n - $v) songs" }) }
+    if ($v) { $parts += $(if ($v -eq 1) { '1 video' } else { "$v videos" }) }
+    $script:UI.TxtSongCount.Text = $parts -join ', '
     $has = $n -gt 0
     foreach ($b in 'BtnRemove', 'BtnRemoveFolder', 'BtnClearList', 'BtnPrev', 'BtnNext') { $script:UI[$b].IsEnabled = $has }
     $script:UI.BtnPlay.IsEnabled = $has
@@ -2198,7 +2370,8 @@ function Update-SongLine([int]$Index) {
 }
 
 function Read-SongTag($Song) {
-    <# The title, artist, album and length from the file's own tags (through Windows' file properties). #>
+    <# The title, artist, album and length from the file's own tags (through Windows' file properties).
+       A music video's artist and title come from its name ("Artist - Title"), as music video folders are named that way. #>
     if ($Song.Tagged) { return }
     $Song.Tagged = $true
     try {
@@ -2213,9 +2386,106 @@ function Read-SongTag($Song) {
             if ($a) { $Song.Artist = (@($a) | ForEach-Object { [string]$_ }) -join ', ' } elseif ($aa) { $Song.Artist = [string]$aa }
             if ($al) { $Song.Album = [string]$al }
             if ($d) { $Song.Length = [double][uint64]$d / 10000000 }
+            if ($Song.Kind -ne 'Video' -and [IO.Path]::GetExtension($Song.Path) -eq '.webm') {
+                $fw = $item.ExtendedProperty('System.Video.FrameWidth')
+                if ($fw -and [int]$fw -gt 0) { $Song.Kind = 'Video' }
+            }
         }
     } catch { Write-AppLog "Tags of $($Song.Path): $($_.Exception.Message)" }
+    if ($Song.Kind -eq 'Video') {
+        $v = ConvertFrom-VideoName $Song.Path
+        if ($v.Artist -and $v.Title) { $Song.Artist = $v.Artist; $Song.Title = $v.Title }
+        elseif (-not $Song.Title) { $Song.Title = $v.Title }
+    }
 }
+
+# ---- Music videos: matching a song to its video (the same rules as Music Video Finder) ----
+function Get-MainArtist([string]$Artist) {
+    <# "Artist feat. Someone" -> "Artist" (ft., featuring, with, vs. and x too; and the first of "A; B" or "A / B"). #>
+    $a = ([regex]::Split([string]$Artist, '\s+(?:feat\.?|ft\.?|featuring|with|vs\.?|x)\s+', 'IgnoreCase'))[0]
+    return ([regex]::Split($a, '\s*[;/]\s*'))[0].Trim()
+}
+
+function Remove-Accent([string]$Text) {
+    return ([string]$Text).Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', ''
+}
+
+function Get-ArtistKey([string]$Artist) {
+    <# "The Beatles" and "Beatles", "Simon & Garfunkel" and "Simon and Garfunkel" give the same key. #>
+    $s = (Remove-Accent (Get-MainArtist $Artist)).ToLowerInvariant()
+    $s = $s -replace '&', ' and ' -replace '\+', ' and '
+    $s = $s -replace '^the\s+', '' -replace ',\s*the$', ''
+    return $s -replace '[^a-z0-9]+', ''
+}
+
+function Get-TitleKey([string]$Title) {
+    <# "Don't Stop Me Now (Remastered 2011)" and "Don't Stop Me Now" give the same key: version and upload notes are left out. #>
+    $s = Remove-Accent $Title
+    $s = $s -replace '\s*[(\[{][^)\]}]*(remaster|official|video|audio|lyric|hd|hq|4k|1080p|720p|single|edit|version|mono|stereo|explicit|clean|bonus|deluxe|live|mix)[^)\]}]*[)\]}]', ''
+    $s = $s -replace '\s*[(\[]?\s*(?:feat\.?|ft\.?|featuring)\s+[^)\]]*[)\]]?', ''
+    $s = $s -replace '\s+-\s+.*(remaster|version|edit|mix|mono|stereo|live).*$', ''
+    $s = $s.ToLowerInvariant() -replace '&', ' and '
+    return $s -replace '[^a-z0-9]+', ''
+}
+
+function Get-MatchKey([string]$Artist, [string]$Title) { return "$(Get-ArtistKey $Artist)|$(Get-TitleKey $Title)" }
+
+function ConvertFrom-VideoName([string]$Path, [string]$Root) {
+    <# A music video's artist and title from its name: "Artist - Title.mp4", usually in an "Artist" folder (whose spelling wins).
+       With -Root (the music videos folder), a file in an artist folder with no " - " takes the folder's name as its artist. #>
+    $base = [IO.Path]::GetFileNameWithoutExtension($Path)
+    $dir = [IO.Path]::GetDirectoryName($Path)
+    $folder = [IO.Path]::GetFileName($dir)
+    $inArtist = -not $Root -or -not $dir.TrimEnd('\').Equals($Root.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
+    $dash = $base.IndexOf(' - ')
+    if ($dash -gt 0) {
+        $a = $base.Substring(0, $dash).Trim(); $t = $base.Substring($dash + 3).Trim()
+        if ($inArtist -and $folder -and (Get-ArtistKey $a) -eq (Get-ArtistKey $folder)) { $a = $folder }
+        return @{ Artist = $a; Title = $t }
+    }
+    if ($Root -and $inArtist) { return @{ Artist = $folder; Title = $base.Trim() } }
+    return @{ Artist = ''; Title = $base.Trim() }
+}
+
+function Update-VideoIndex([switch]$Quiet) {
+    <# Looks through the music videos folder (and the folders inside it) and remembers each video by its artist and title. #>
+    $root = [string]$script:Settings.VideoFolder
+    $script:VideoIndex = @{}; $script:VideoIndexFolder = $root; $script:VideoFailed = @{}
+    if (-not $root) { return 0 }
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        if (-not $Quiet) { Set-Status "The music videos folder ($root) can't be found. Is the drive plugged in? Settings has the folder." 'Warn' }
+        return 0
+    }
+    $cursor = if ($script:Window) { $script:Window.Cursor }
+    if ($script:Window) { $script:Window.Cursor = [Windows.Input.Cursors]::Wait }
+    try {
+        $files = Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $script:VideoExtensions -contains $_.Extension.ToLowerInvariant() -and $_.FullName -notmatch '\\_(Replaced|Playlists)\\' }
+        foreach ($f in $files) {
+            $v = ConvertFrom-VideoName $f.FullName $root
+            if (-not $v.Title) { continue }
+            $k = Get-MatchKey $v.Artist $v.Title
+            # Two copies of one video: the bigger file is usually the better one.
+            if (-not $script:VideoIndex.ContainsKey($k) -or $f.Length -gt $script:VideoIndex[$k].Length) { $script:VideoIndex[$k] = $f }
+        }
+    } finally { if ($script:Window) { $script:Window.Cursor = $cursor } }
+    $n = $script:VideoIndex.Count
+    Write-AppLog "Music videos folder ${root}: $n videos"
+    if (-not $Quiet) { Set-Status $(if ($n) { "Found $n music video$(if ($n -ne 1) { 's' }) in $(Split-Path -Leaf $root)." } else { "No music videos were found in $(Split-Path -Leaf $root)." }) }
+    return $n
+}
+
+function Get-SongVideo($Song) {
+    <# The music video to play for a song, when "Play the music video when there is one" is ticked and there is one; otherwise $null. #>
+    if (-not $script:Settings.PreferVideo -or $Song.Kind -eq 'Video' -or -not $script:VideoIndex.Count) { return $null }
+    $artist = $Song.Artist; $title = $Song.Title
+    if (-not $artist -or -not $title) { $v = ConvertFrom-VideoName $Song.Path; if (-not $artist) { $artist = $v.Artist }; if (-not $title) { $title = $v.Title } }
+    if (-not $artist -or -not $title) { return $null }
+    $f = $script:VideoIndex[(Get-MatchKey $artist $title)]
+    if (-not $f -or $script:VideoFailed[$f.FullName]) { return $null }
+    return $f.FullName
+}
+
 
 function Read-SongTagLater {
     <# Called by the timer: reads the tags of a few more songs in the list, so their titles and artists show. #>
@@ -2228,8 +2498,9 @@ function Read-SongTagLater {
     }
 }
 
-function Get-SongCover([string]$Path) {
-    <# The song's cover: the picture inside the file (as Windows' own music thumbnail gives it), or the folder's cover picture. #>
+function Get-SongCover([string]$Path, [switch]$Video) {
+    <# The song's cover: the picture inside the file (as Windows' own music thumbnail gives it), or the folder's cover picture.
+       For a music video, a picture from the video (Windows' own video thumbnail). #>
     try {
         if (-not $script:WinRt) {
             Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -2247,7 +2518,8 @@ function Get-SongCover([string]$Path) {
         $w = $script:WinRt
         $t1 = $w.AsTask.MakeGenericMethod($w.File).Invoke($null, @($w.File::GetFileFromPathAsync($Path)))
         if (-not $t1.Wait(3000)) { throw 'Windows took too long to open the file.' }
-        $t2 = $w.AsTask.MakeGenericMethod($w.Thumb).Invoke($null, @($t1.Result.GetThumbnailAsync($w.Mode::MusicView, 600)))
+        $mode = if ($Video) { $w.Mode::VideosView } else { $w.Mode::MusicView }
+        $t2 = $w.AsTask.MakeGenericMethod($w.Thumb).Invoke($null, @($t1.Result.GetThumbnailAsync($mode, 600)))
         if (-not $t2.Wait(4000)) { throw 'Windows took too long to find the cover.' }
         $th = $t2.Result
         if ($th -and "$($th.Type)" -eq 'Image') {
@@ -2263,17 +2535,20 @@ function Get-SongCover([string]$Path) {
     return $null
 }
 
-function Add-Song([string[]]$Paths) {
-    <# Adds music files to the end of the list (not twice, and only kinds the TV can play). Returns how many were added. #>
+function Add-Song([string[]]$Paths, [string]$Kind) {
+    <# Adds music files (or, with -Kind Video, music videos; with -Kind Any, either, as in a playlist) to the end of the list
+       (not twice, and only kinds the TV can play). Returns how many were added. #>
     $have = @{}
     foreach ($s in $script:Songs) { $have[$s.Path.ToLowerInvariant()] = $true }
+    $ok = switch ($Kind) { 'Video' { $script:VideoExtensions } 'Any' { $script:AudioExtensions + $script:VideoExtensions } default { $script:AudioExtensions } }
     $added = 0
     foreach ($p in $Paths) {
         if (-not $p) { continue }
-        if ($script:AudioExtensions -notcontains [IO.Path]::GetExtension($p).ToLowerInvariant()) { continue }
+        if ($ok -notcontains [IO.Path]::GetExtension($p).ToLowerInvariant()) { continue }
         if ($have[$p.ToLowerInvariant()]) { continue }
         if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { continue }
-        [void]$script:Songs.Add((New-SongItem $p)); $have[$p.ToLowerInvariant()] = $true; $added++
+        $k = if ($Kind -eq 'Video') { 'Video' } else { '' }
+        [void]$script:Songs.Add((New-SongItem $p $k)); $have[$p.ToLowerInvariant()] = $true; $added++
     }
     if ($added) {
         if ($script:Cur -lt 0) { $script:Cur = 0; Start-Song 0 -Play:$false }
@@ -2338,16 +2613,72 @@ function Add-SongPlaylist {
     if (-not $d.ShowDialog($script:Window)) { return }
     $script:Settings.MusicFolder = [IO.Path]::GetDirectoryName($d.FileName)
     $list = @(Get-PlaylistSong $d.FileName)
-    $n = Add-Song $list
+    $n = Add-Song $list -Kind Any
     $missing = @($list | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }).Count
     $msg = if ($n) { "Added $n song$(if ($n -ne 1) { 's' }) from the playlist." } else { 'No songs were added from the playlist.' }
     if ($missing) { $msg += " $missing couldn't be found (moved or renamed?)." }
     Set-Status $msg
 }
 
+function Get-VideoStartFolder {
+    foreach ($f in @([string]$script:Settings.VideoLook, [string]$script:Settings.VideoFolder)) { if ($f -and (Test-Path -LiteralPath $f)) { return $f } }
+    return [Environment]::GetFolderPath('MyVideos')
+}
+
+function Add-VideoFile {
+    $d = New-Object Microsoft.Win32.OpenFileDialog
+    $d.Title = 'Add music videos'; $d.Multiselect = $true; $d.InitialDirectory = Get-VideoStartFolder
+    $d.Filter = 'Music videos|' + (($script:VideoExtensions | ForEach-Object { "*$_" }) -join ';') + '|All files|*.*'
+    if (-not $d.ShowDialog($script:Window)) { return }
+    $script:Settings.VideoLook = [IO.Path]::GetDirectoryName($d.FileNames[0])
+    $n = Add-Song $d.FileNames -Kind Video
+    Set-Status $(if ($n) { "Added $n music video$(if ($n -ne 1) { 's' })." } else { 'No videos were added: they''re in the list already, or the TV can''t play that kind of file.' })
+}
+
+function Add-VideoFolder {
+    $d = New-Object HomeTools.FolderDialog
+    $d.Description = 'Add every music video in a folder'
+    $d.SelectedPath = Get-VideoStartFolder
+    if ($d.ShowDialog($script:Window) -ne 'OK') { return }
+    $script:Settings.VideoLook = $d.SelectedPath
+    Set-Status 'Looking for music videos...'
+    $script:Window.Cursor = [Windows.Input.Cursors]::Wait
+    try {
+        $files = @(Get-ChildItem -LiteralPath $d.SelectedPath -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $script:VideoExtensions -contains $_.Extension.ToLowerInvariant() -and $_.FullName -notmatch '\\_(Replaced|Playlists)\\' } |
+            Sort-Object FullName | ForEach-Object { $_.FullName })
+        $n = Add-Song $files -Kind Video
+    } finally { $script:Window.Cursor = $null }
+    Set-Status $(if ($n) { "Added $n music video$(if ($n -ne 1) { 's' }) from $(Split-Path -Leaf $d.SelectedPath)." } elseif ($files.Count) { 'Those videos are in the list already.' } else { 'No music videos the TV can play were found in that folder (MP4, M4V, MOV, MKV or WebM).' })
+}
+
+function Set-PreferVideo([bool]$On) {
+    <# The "Play the music video when there is one" tick. The first time, it asks where the music videos are. #>
+    if ($On -and -not $script:Settings.VideoFolder) {
+        $d = New-Object HomeTools.FolderDialog
+        $d.Description = 'Where are your music videos? (Pick the folder with them in, such as Music Videos)'
+        $d.SelectedPath = [Environment]::GetFolderPath('MyVideos')
+        if ($d.ShowDialog($script:Window) -ne 'OK') { $script:UI.ChkVideo.IsChecked = $false; return }
+        $script:Settings.VideoFolder = $d.SelectedPath
+    }
+    $script:Settings.PreferVideo = $On
+    Save-AppSetting
+    if ($On) {
+        # Looked through afresh each time it's ticked, so videos added since are found.
+        $n = Update-VideoIndex -Quiet
+        Set-Status $(if ($n) { "Songs with a music video play the video: $n video$(if ($n -ne 1) { 's' }) found in $(Split-Path -Leaf $script:Settings.VideoFolder)." }
+                     elseif (Test-Path -LiteralPath $script:Settings.VideoFolder) { "No music videos were found in $(Split-Path -Leaf $script:Settings.VideoFolder). Settings has the folder." }
+                     else { "The music videos folder ($($script:Settings.VideoFolder)) can't be found. Is the drive plugged in? Settings has the folder." }) $(if ($n) { 'Soft' } else { 'Warn' })
+    } else { Set-Status 'Songs play as songs again.' }
+
+    for ($i = 0; $i -lt $script:Songs.Count; $i++) { Update-SongLine $i }
+    # The song waiting to play changes straight away; one already playing carries on, and the next one follows the tick.
+    if ($script:Cur -ge 0 -and -not ($script:FilePlaying -and $script:CastState -eq 'On')) { Start-Song $script:Cur }
+}
+
 function Get-PickedSong {
     <# The positions of the songs picked in the list, lowest first. #>
-    return @($script:UI.LstSongs.SelectedItems | ForEach-Object { $script:SongView.IndexOf([string]$_) } | Where-Object { $_ -ge 0 } | Sort-Object)
+    return @($script:UI.LstSongs.SelectedItems | ForEach-Object { $script:SongView.IndexOf($_) } | Where-Object { $_ -ge 0 } | Sort-Object)
 }
 
 function Remove-SongAt([int[]]$Indexes) {
@@ -2360,6 +2691,7 @@ function Remove-SongAt([int[]]$Indexes) {
     $script:Order = @()
     if (-not $script:Songs.Count) {
         $script:Cur = -1; $script:FilePlaying = $false; $script:SongSeq++; [NowPlayingTV.CastServer]::SetSong($null)
+        $script:CurVideo = $false; $script:SubVideo = $null
         $script:FileCover = $null; $script:FileCoverVer = 0
     } elseif ($curGone) {
         $script:Cur = [Math]::Min($wasCur - $before, $script:Songs.Count - 1)
@@ -2400,11 +2732,17 @@ function Start-Song([int]$Index, [switch]$Play) {
     $s = $script:Songs[$Index]
     Read-SongTag $s
     $script:SongSeq++
-    $script:FilePos = 0.0; $script:FilePosAt = [DateTime]::UtcNow; $script:FileLen = $s.Length
+    # A music video in the list, or a song played as its music video (when the tick's on and there is one).
+    $script:SubVideo = Get-SongVideo $s
+    $script:CurVideo = $s.Kind -eq 'Video' -or [bool]$script:SubVideo
+    $file = if ($script:SubVideo) { $script:SubVideo } else { $s.Path }
+    $script:FilePos = 0.0; $script:FilePosAt = [DateTime]::UtcNow; $script:FileLen = $(if ($script:SubVideo) { 0.0 } else { $s.Length })
     $script:FilePlaying = [bool]$Play
-    $script:FileCover = Get-SongCover $s.Path
+    $script:FileCover = if ($s.Kind -eq 'Video') { Get-SongCover $s.Path -Video } else { Get-SongCover $s.Path }
     $script:FileCoverVer = if ($script:FileCover) { 100000 + $script:SongSeq } else { 0 }
-    [NowPlayingTV.CastServer]::SetSong($s.Path)
+    [NowPlayingTV.CastServer]::SetSong($file)
+    if ($script:SubVideo) { Write-AppLog "Playing the music video for $($s.Path): $file" }
+
     if ($old -ne $Index) { Update-SongLine $old }
     Update-SongLine $Index
     if ($script:UI) { $script:UI.LstSongs.ScrollIntoView($script:SongView[$Index]) }
@@ -2453,7 +2791,8 @@ function Get-FilesNow {
     $s = $script:Songs[$i]
     $len = if ($script:FileLen -gt 0) { $script:FileLen } else { $s.Length }
     return @{
-        Has = $true; Title = $(if ($s.Title) { $s.Title } else { $s.Name }); Artist = $s.Artist; Album = $s.Album; AlbumArtist = ''; App = ''
+        Has = $true; Title = $(if ($s.Title) { $s.Title } else { $s.Name }); Artist = $s.Artist; Album = $(if ($s.Kind -eq 'Video') { '' } else { $s.Album }); AlbumArtist = ''; App = ''
+        Video = [bool]$script:CurVideo
         Status = $(if ($script:FilePlaying -and $script:CastState -eq 'On') { 'Playing' } else { 'Paused' })
         Length = [double]$len; Pos = [double]$script:FilePos; PosAt = $script:FilePosAt
         Cover = $script:FileCover; CoverVer = $script:FileCoverVer; At = [DateTime]::UtcNow
@@ -2473,9 +2812,23 @@ function Update-FileFromReport($Report) {
     $len = ConvertTo-Number $Report.fd
     if ($len -gt 0) { $script:FileLen = $len }
     if ($Report.fx -and $Report.fx -ne '0' -and $script:ErrorSeq -ne $script:SongSeq) {
-        $script:ErrorSeq = $script:SongSeq; $script:Errors++
-        $name = $script:Songs[$script:Cur].Name
-        Write-AppLog "The TV couldn't play $($script:Songs[$script:Cur].Path) (error $($Report.fx))"
+        $script:ErrorSeq = $script:SongSeq
+        $it = $script:Songs[$script:Cur]
+        $name = if ($it.Title) { $it.Title } else { $it.Name }
+
+        $why = if ($Report.fx -eq '5') { 'no picture' } else { "error $($Report.fx)" }
+        if ($script:SubVideo) {
+            # The song's music video wouldn't play: play the song itself instead (and don't try that video again).
+            Write-AppLog "The TV couldn't play the music video $script:SubVideo ($why), so the song plays instead"
+            $script:VideoFailed[$script:SubVideo] = $true
+            Set-Status "The TV couldn't play the music video for $name, so the song is playing instead." 'Warn'
+            Start-Song $script:Cur -Play:$script:FilePlaying
+            Update-SongLine $script:Cur
+            return ''
+        }
+        $script:Errors++
+        Write-AppLog "The TV couldn't play $($script:Songs[$script:Cur].Path) ($why)"
+
         if ($script:Errors -ge [Math]::Min(5, $script:Songs.Count)) { $script:FilePlaying = $false; Update-PlayButton; Set-Status "The TV couldn't play $name, or the songs before it. Help, MY MUSIC FILES, says which kinds it plays." 'Warn'; return '' }
         Set-Status "The TV couldn't play $name, so it's been skipped." 'Warn'
         Move-Song 1 -Auto
@@ -2487,6 +2840,23 @@ function Update-FileFromReport($Report) {
         return ''
     }
     if ($pos -gt 0) { $script:Errors = 0 }
+    # A music video with no sound in the file itself (ad: the sound the TV has played, 0 = none after several seconds; -1 = the TV can't say).
+    if ($script:CurVideo -and $pos -gt 6 -and $Report.ad -eq '0' -and $script:NoSoundSeq -ne $script:SongSeq) {
+        $script:NoSoundSeq = $script:SongSeq
+        $it = $script:Songs[$script:Cur]
+        $name = if ($it.Title) { $it.Title } else { $it.Name }
+        if ($script:SubVideo) {
+            Write-AppLog "The music video $script:SubVideo has no sound, so the song plays instead"
+            $script:VideoFailed[$script:SubVideo] = $true
+            Set-Status "The music video for $name has no sound, so the song is playing instead." 'Warn'
+            Start-Song $script:Cur -Play:$script:FilePlaying
+            Update-SongLine $script:Cur
+            return ''
+        }
+        Write-AppLog "The music video $($it.Path) has no sound"
+        Set-Status "$name has no sound: the video file itself has none." 'Warn'
+    }
+
     if ($Report.pb -and $script:FilePlaying -and $pos -eq 0) { return "The TV wouldn't start the song ($($Report.pb))." }
     return ''
 }
@@ -2506,7 +2876,7 @@ STYLES
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <Image x:Name="ImgLogo" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button x:Name="BtnSettings" Content="Settings" Style="{StaticResource Small}" ToolTip="The look, and a Chromecast's address if it isn't found by itself"/>
+        <Button x:Name="BtnSettings" Content="Settings" Style="{StaticResource Small}" ToolTip="The look, your music videos folder, and a Chromecast's address if it isn't found by itself"/>
         <Button x:Name="BtnHelp" Content="Help" Style="{StaticResource Small}" ToolTip="How it works (F1)"/>
         <Button x:Name="BtnAbout" Content="About" Style="{StaticResource Small}" Margin="0"/>
       </StackPanel>
@@ -2530,7 +2900,7 @@ STYLES
           <TextBlock Text="Sound on the TV:" VerticalAlignment="Center" Margin="0,0,14,0"/>
           <RadioButton x:Name="RbNone" Content="Picture only" GroupName="Sound" Margin="0,0,20,0" ToolTip="Only the picture goes to the TV: the sound stays on this PC"/>
           <RadioButton x:Name="RbPc" Content="This PC's sound" GroupName="Sound" Margin="0,0,20,0" ToolTip="Whatever this PC plays comes out of the TV too, about a second behind"/>
-          <RadioButton x:Name="RbFiles" Content="My music files" GroupName="Sound" Margin="0" ToolTip="The TV plays songs from your list (on the right) itself"/>
+          <RadioButton x:Name="RbFiles" Content="My music files" GroupName="Sound" Margin="0" ToolTip="The TV plays songs and music videos from your list (on the right) itself"/>
         </WrapPanel>
         <CheckBox x:Name="ChkMute" Content="Mute this PC's speakers while the TV plays the sound" Margin="0,10,0,0" Visibility="Collapsed"
                   ToolTip="So you don't hear it twice. They're turned back on when you click Stop, pick another sound choice or close the app"/>
@@ -2599,15 +2969,29 @@ STYLES
           <Button x:Name="BtnNext" Content="&#xE893;" FontFamily="Segoe MDL2 Assets" FontSize="13" Padding="12,7" Margin="0,0,14,0" ToolTip="Next song"/>
           <CheckBox x:Name="ChkShuffle" Content="Shuffle" VerticalAlignment="Center" ToolTip="Play the list in a random order"/>
         </StackPanel>
+        <CheckBox x:Name="ChkVideo" DockPanel.Dock="Top" Content="Play the music video when there is one" Margin="0,0,0,8"
+                  ToolTip="A song with a music video in your music videos folder (named Artist - Title) plays as its video on the TV. The folder is in Settings"/>
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
           <Button x:Name="BtnAddSongs" Content="Add songs" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add music files to the end of the list"/>
           <Button x:Name="BtnAddFolder" Content="Add folder" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add every music file in a folder (and the folders inside it)"/>
-          <Button x:Name="BtnAddPlaylist" Content="Add playlist" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add the songs in a playlist (.m3u or .m3u8)"/>
+          <Button x:Name="BtnAddPlaylist" Content="Add playlist" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add the songs (and videos) in a playlist (.m3u or .m3u8)"/>
+          <Button x:Name="BtnAddVideos" Content="Add videos" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add music videos to the end of the list (MP4, M4V, MOV, MKV or WebM)"/>
+          <Button x:Name="BtnAddVideoFolder" Content="Add video folder" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Add every music video in a folder (and the folders inside it)"/>
           <Button x:Name="BtnRemove" Content="Remove" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Take the picked songs out of the list (the files stay where they are)"/>
           <Button x:Name="BtnRemoveFolder" Content="Remove folder" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="Take every song from the picked song's folder out of the list (the files stay where they are)"/>
           <Button x:Name="BtnClearList" Content="Clear list" Style="{StaticResource Small}" Margin="0,0,0,6" ToolTip="Empty the list (the files stay where they are)"/>
         </WrapPanel>
-        <ListBox x:Name="LstSongs" SelectionMode="Extended" ToolTip="Double-click a song to play it on the TV"/>
+        <ListBox x:Name="LstSongs" SelectionMode="Extended" ToolTip="Double-click a song or video to play it on the TV">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <DockPanel>
+                <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="12" Width="40" Foreground="{Soft}" VerticalAlignment="Center"/>
+
+                <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
       </DockPanel>
       </Grid>
     </Border>
@@ -2873,7 +3257,10 @@ function Get-FromText($Now) {
     <# The line under the song: the app playing it, or where it is in My music files. #>
     if ((Get-SoundMode) -eq 'Files') {
         if ($script:Cur -lt 0) { return '' }
-        return "Song $($script:Cur + 1) of $($script:Songs.Count), from your music files"
+        $at = "$($script:Cur + 1) of $($script:Songs.Count)"
+        if ($script:Songs[$script:Cur].Kind -eq 'Video') { return "Music video, $at in your list" }
+        if ($script:SubVideo) { return "Song $at in your list, playing its music video" }
+        return "Song $at, from your music files"
     }
     $app = Get-AppDisplayName $Now.App
     if ($app) { return "From $app" }
@@ -2895,7 +3282,8 @@ function Update-ServerState {
         time = (Get-Date).ToString('t'); date = (Get-Date).ToString('dddd d MMMM')
         from = (Get-FromText $n); sound = $mode.ToLowerInvariant(); rate = [NowPlayingTV.PcSound]::Rate
         seq = $(if ($mode -eq 'Files' -and $script:Cur -ge 0) { $script:SongSeq } else { 0 })
-        idle = $(if ($mode -eq 'Files') { 'Add some songs in the app on the PC' } else { 'Play some music on the PC and it shows here' })
+        video = ($mode -eq 'Files' -and $has -and [bool]$n.Video)
+        idle = $(if ($mode -eq 'Files') { 'Add some songs or music videos in the app on the PC' } else { 'Play some music on the PC and it shows here' })
     }
     [NowPlayingTV.CastServer]::SetState((ConvertTo-Json -InputObject $o -Compress))
 }
@@ -2930,7 +3318,7 @@ function Update-NowPlaying {
     if (-not $n.Has -and $files) {
         $ui.TxtLabel.Text = 'MY MUSIC FILES'
         $ui.TxtTitle.Text = 'No songs yet'
-        $ui.TxtArtist.Text = 'Add songs, a folder or a playlist on the right.'
+        $ui.TxtArtist.Text = 'Add songs, music videos, a folder or a playlist on the right.'
         $ui.TxtAlbum.Text = 'The TV plays them itself, so this PC is free for other things.'; $ui.TxtAlbum.Visibility = 'Visible'
         $ui.PanelProgress.Visibility = 'Collapsed'
         $ui.TxtApp.Text = ''
@@ -2998,7 +3386,7 @@ try {
     foreach ($n in 'ImgLogo', 'BtnSettings', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'CmbCast', 'BtnLookAgain', 'BtnShow', 'BtnTryAgain', 'BtnStop', 'BtnPreview',
                    'CastDot', 'TxtCast', 'ChkKeep', 'ChkClock', 'Record', 'CoverBox', 'CoverBrush', 'TxtLabel', 'TxtTitle', 'TxtArtist', 'TxtAlbum',
                    'PanelProgress', 'PrgSong', 'TxtLen', 'TxtPos', 'TxtApp', 'RbNone', 'RbPc', 'RbFiles', 'ChkMute', 'FilesPanel', 'TxtSongCount',
-                   'BtnPrev', 'BtnPlay', 'BtnNext', 'ChkShuffle', 'BtnAddSongs', 'BtnAddFolder', 'BtnAddPlaylist', 'BtnRemove', 'BtnRemoveFolder',
+                   'BtnPrev', 'BtnPlay', 'BtnNext', 'ChkShuffle', 'ChkVideo', 'BtnAddSongs', 'BtnAddFolder', 'BtnAddPlaylist', 'BtnAddVideos', 'BtnAddVideoFolder', 'BtnRemove', 'BtnRemoveFolder',
                    'BtnClearList', 'LstSongs') { $ui[$n] = $window.FindName($n) }
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Now-Playing-on-the-TV.png'
@@ -3014,6 +3402,8 @@ try {
     Update-SongList
     $ui.ChkMute.IsChecked = [bool]$script:Settings.MutePc
     $ui.ChkShuffle.IsChecked = [bool]$script:Settings.Shuffle
+    $ui.ChkVideo.IsChecked = [bool]$script:Settings.PreferVideo
+    if ($script:Settings.PreferVideo) { [void](Update-VideoIndex -Quiet) }
     switch (Get-SoundMode) {
         'PC' { $ui.RbPc.IsChecked = $true; $ui.ChkMute.Visibility = 'Visible' }
         'Files' {
@@ -3034,6 +3424,9 @@ try {
     $ui.BtnAddSongs.Add_Click({ Invoke-Safely { Add-SongFile } })
     $ui.BtnAddFolder.Add_Click({ Invoke-Safely { Add-SongFolder } })
     $ui.BtnAddPlaylist.Add_Click({ Invoke-Safely { Add-SongPlaylist } })
+    $ui.BtnAddVideos.Add_Click({ Invoke-Safely { Add-VideoFile } })
+    $ui.BtnAddVideoFolder.Add_Click({ Invoke-Safely { Add-VideoFolder } })
+    $ui.ChkVideo.Add_Click({ Invoke-Safely { Set-PreferVideo ([bool]$script:UI.ChkVideo.IsChecked) } })
     $ui.BtnRemove.Add_Click({
             Invoke-Safely {
                 $picked = Get-PickedSong
@@ -3061,7 +3454,8 @@ try {
         })
     $ui.LstSongs.Add_MouseDoubleClick({
             Invoke-Safely {
-                $i = $script:SongView.IndexOf([string]$script:UI.LstSongs.SelectedItem)
+                $i = $script:SongView.IndexOf($script:UI.LstSongs.SelectedItem)
+
                 if ($i -lt 0) { return }
                 if ($script:CastState -eq 'On') { Start-Song $i -Play }
                 else { Start-Song $i; Switch-Play }

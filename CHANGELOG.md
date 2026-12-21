@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.01] - 2026-12-21
+
+### Added
+- Music videos in My music files: **Add videos** and **Add video folder** (MP4, M4V, MOV, MKV and WebM; MPG, AVI and WMV aren't added as the TV's page can't play them). Songs and videos mix in one list, with a note or a film-strip icon in front of each line, and the count says how many of each.
+- The TV page plays a music video full screen (black bars where it doesn't fill the screen), with a **MUSIC VIDEO** banner showing the title and artist for the first few seconds, and a Paused sign. The corner clock is hidden over a video.
+- **Play the music video when there is one**: a song in the list plays as its music video when the music videos folder has one. Matched by artist and title ("The" and accents ignored, "&" = "and", "feat." and version notes such as "(Remastered 2011)" or "(Official Video)" left out); videos named *Artist - Title*, in artist folders or not; the folder is looked through afresh each time the tick is turned on. Songs with a video show a film strip after their note. If the TV can't play the video, the song itself plays instead.
+- Settings: **Music videos folder**, with Browse and Clear (starts blank). Asked for the first time the tick is turned on.
+- A music video's artist and title come from its name (*Artist - Title*), and the PC shows a picture from the video.
+- The TV's remote: Play/Pause (or OK), Next and Previous presses that the TV passes on to the page play, pause and skip in My music files. Not every TV passes them on.
+
+### Changed
+- A music video's sound plays through the same audio player as songs, with the picture in a muted video player kept in step (within a third of a second). On a Chromecast, a video player in DashCast's page shows the picture but its sound isn't heard.
+- A video that plays with sound but no picture on the TV (a kind it can't show) is skipped, like one that can't be played at all.
+- A music video file with no sound in it at all is spotted after a few seconds: the app says so, and a song playing as its music video plays as the song instead.
+- The "couldn't play" message names the song's title rather than its file name.
+
 ## [1.00] - 2026-12-13
 First release.
 

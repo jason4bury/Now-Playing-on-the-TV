@@ -3,7 +3,7 @@
   "EntryScript": "src\\Now-Playing-on-the-TV.ps1",
   "Icon": "assets\\Now-Playing-on-the-TV.ico",
   "Side": "Home",
-  "Description": "PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files",
+  "Description": "PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos",
   "RequireAdmin": false,
   "Release": {
     "Files": {
