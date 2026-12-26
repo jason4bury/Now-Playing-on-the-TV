@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Now Playing on the TV v<version>".
 $script:AppName     = 'Now Playing on the TV'
-$script:AppVersion  = '1.02'
+$script:AppVersion  = '1.03'
 $script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Now-Playing-on-the-TV'
@@ -286,7 +286,7 @@ public static class CastServer {
                 System.Threading.Thread t = new System.Threading.Thread(Loop);
                 t.IsBackground = true; t.Start();
                 return p;
-            } catch (System.Net.Sockets.SocketException) { }
+            } catch (System.Net.Sockets.SocketException) { /* deliberate: that port is in use, so try the next one */ }
         }
         throw new InvalidOperationException("No free network port was found for the TV page.");
     }
@@ -294,7 +294,7 @@ public static class CastServer {
     public static void Stop() {
         System.Net.Sockets.TcpListener l = listener;
         listener = null;
-        if (l != null) try { l.Stop(); } catch { }
+        if (l != null) try { l.Stop(); } catch { /* best effort: the TV page server may already be stopped */ }
     }
 
     public static void SetState(string json) { lock (gate) state = json; }
@@ -648,7 +648,7 @@ public static class PcSound {
                 if (++peakCount >= 25) { Peak = peak; peak = 0; peakCount = 0; }
             }
         } finally {
-            try { client.Stop(); } catch { }
+            try { client.Stop(); } catch { /* best effort: the sound capture may already be stopped */ }
             Marshal.ReleaseComObject(cap); Marshal.ReleaseComObject(client); Marshal.ReleaseComObject(dev); Marshal.ReleaseComObject(en);
         }
     }
@@ -728,7 +728,7 @@ public static class CastClient {
                     byte[] q = Query("_googlecast._tcp.local");
                     u.Send(q, q.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Parse("224.0.0.251"), 5353));
                     sockets.Add(u);
-                } catch { }
+                } catch { /* deliberate: a network card that cannot send the search is skipped */ }
             }
         }
         DateTime end = DateTime.Now.AddMilliseconds(ms);
@@ -739,11 +739,11 @@ public static class CastClient {
                     System.Net.IPEndPoint from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
                     byte[] b = u.Receive(ref from);
                     Parse(b, from.Address.ToString(), hostIp, instHost, instPort, instTxt);
-                } catch { }
+                } catch { /* deliberate: a stray or broken answer is ignored */ }
             }
             System.Threading.Thread.Sleep(30);
         }
-        foreach (System.Net.Sockets.UdpClient u in sockets) try { u.Close(); } catch { }
+        foreach (System.Net.Sockets.UdpClient u in sockets) try { u.Close(); } catch { /* best effort: closing a search socket */ }
         foreach (KeyValuePair<string, string> kv in instHost) {
             string inst = kv.Key, ip;
             if (!hostIp.TryGetValue(kv.Value.ToLowerInvariant(), out ip)) { if (!hostIp.TryGetValue("from:" + inst, out ip)) continue; }
@@ -872,14 +872,14 @@ public static class CastClient {
     static System.Net.Security.SslStream Open(string ip, int port, out System.Net.Sockets.TcpClient client) {
         client = new System.Net.Sockets.TcpClient();
         IAsyncResult ar = client.BeginConnect(ip, port, null, null);
-        if (!ar.AsyncWaitHandle.WaitOne(5000)) { try { client.Close(); } catch { } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
+        if (!ar.AsyncWaitHandle.WaitOne(5000)) { try { client.Close(); } catch { /* best effort: closing a connection that never opened */ } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
         try { client.EndConnect(ar); }
-        catch (Exception) { try { client.Close(); } catch { } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
+        catch (Exception) { try { client.Close(); } catch { /* best effort: closing a connection that never opened */ } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
         // A device that connects but then says nothing is given up on after WaitSeconds (the handshake and every read).
         client.ReceiveTimeout = WaitSeconds * 1000; client.SendTimeout = WaitSeconds * 1000;
         System.Net.Security.SslStream s = new System.Net.Security.SslStream(client.GetStream(), false, (a, c, ch, e) => true);
         try { s.AuthenticateAsClient(ip); }
-        catch (Exception e) { try { s.Close(); client.Close(); } catch { } if (TimedOut(e)) throw new InvalidOperationException(NoAnswer(ip)); throw; }
+        catch (Exception e) { try { s.Close(); client.Close(); } catch { /* best effort: closing a connection that failed */ } if (TimedOut(e)) throw new InvalidOperationException(NoAnswer(ip)); throw; }
         s.ReadTimeout = WaitSeconds * 1000;
         return s;
     }
@@ -908,14 +908,14 @@ public static class CastClient {
                 if (m == null) break;
                 if (m[0] == HeartNs && m[2].Contains("\"PING\"")) { Send(s, "sender-1", "receiver-0", HeartNs, "{\"type\":\"PONG\"}"); continue; }
                 if (m[0] == RecvNs && m[2].Contains("RECEIVER_STATUS")) {
-                    try { Send(s, "sender-1", "receiver-0", ConnNs, "{\"type\":\"CLOSE\"}"); } catch { }
+                    try { Send(s, "sender-1", "receiver-0", ConnNs, "{\"type\":\"CLOSE\"}"); } catch { /* best effort: the status came back; saying goodbye is only polite */ }
                     return m[2];
                 }
             }
             throw new InvalidOperationException("The Chromecast at " + ip + " didn't say what it's doing.");
         } finally {
-            try { s.Close(); } catch { }
-            try { c.Close(); } catch { }
+            try { s.Close(); } catch { /* best effort: closing the connection */ }
+            try { c.Close(); } catch { /* best effort: closing the connection */ }
         }
     }
 
@@ -953,7 +953,7 @@ public static class CastClient {
     static void Cast(string ip, int port, string url, int gen) {
         System.Net.Sockets.TcpClient c;
         System.Net.Security.SslStream s = Open(ip, port, out c);
-        if (gen != generation) { try { s.Close(); c.Close(); } catch { } return; }
+        if (gen != generation) { try { s.Close(); c.Close(); } catch { /* best effort: closing a connection nobody wants now */ } return; }
         ssl = s; tcp = c;
         LastHeard = DateTime.UtcNow.Ticks;
         Send(s, "sender-0", "receiver-0", ConnNs, "{\"type\":\"CONNECT\"}");
@@ -999,7 +999,7 @@ public static class CastClient {
                     if (m[0] == RecvNs && m[2].Contains("RECEIVER_STATUS") && mySession != null && !m[2].Contains(mySession)) { why = "Replaced"; break; }
                     if (m[0] == ConnNs && m[2].Contains("\"CLOSE\"") && m[1] != "receiver-0") { why = "Replaced"; break; }
                 }
-            } catch { }
+            } catch { /* deliberate: the connection dropped; Status below tells the app why */ }
             if (gen == generation) { Status = why; CloseConnection(); }
         });
         rt.IsBackground = true; rt.Start();
@@ -1014,7 +1014,7 @@ public static class CastClient {
         try {
             if (ssl != null && appSession != null && Status == "Casting")
                 Send(ssl, "sender-0", "receiver-0", RecvNs, "{\"type\":\"STOP\",\"sessionId\":\"" + appSession + "\",\"requestId\":" + (requestId++) + "}");
-        } catch { }
+        } catch { /* best effort: the TV may already have gone back to its own screen */ }
         Close();
     }
 
@@ -1026,11 +1026,11 @@ public static class CastClient {
     }
 
     static void CloseConnection() {
-        if (heart != null) { try { heart.Dispose(); } catch { } heart = null; }
+        if (heart != null) { try { heart.Dispose(); } catch { /* best effort: disposing the heartbeat timer */ } heart = null; }
         System.Net.Security.SslStream s = ssl; ssl = null;
-        if (s != null) try { s.Close(); } catch { }
+        if (s != null) try { s.Close(); } catch { /* best effort: closing the connection */ }
         System.Net.Sockets.TcpClient c = tcp; tcp = null;
-        if (c != null) try { c.Close(); } catch { }
+        if (c != null) try { c.Close(); } catch { /* best effort: closing the connection */ }
     }
 }
 }
@@ -1135,7 +1135,7 @@ function Test-DarkLook {
         'Light' { return $false }
         default {
             try { return ([int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction Stop).AppsUseLightTheme -eq 0) }
-            catch { return $false }
+            catch { return $false }  # deliberate: the Windows light/dark setting cannot be read, so the light look
         }
     }
 }
@@ -1855,11 +1855,11 @@ if (navigator.mediaSession && navigator.mediaSession.setActionHandler) {
     navigator.mediaSession.setActionHandler('pause', function () { keyLast = 'session:pause'; remote('pp'); });
     navigator.mediaSession.setActionHandler('nexttrack', function () { keyLast = 'session:next'; remote('next'); });
     navigator.mediaSession.setActionHandler('previoustrack', function () { keyLast = 'session:prev'; remote('prev'); });
-  } catch (e) {}
+  } catch (e) { /* deliberate: this browser has no media keys support */ }
 }
 function audioCtx() {
   if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); }
-  if (ac.state === 'suspended' && ac.resume) { try { ac.resume(); } catch (e) {} }
+  if (ac.state === 'suspended' && ac.resume) { try { ac.resume(); } catch (e) { /* best effort: the browser may refuse to resume sound until a click */ } }
   return ac;
 }
 function pcFeed(bytes, rate, gen) {
@@ -1890,7 +1890,7 @@ function pcStart(rate) {
       var rd = res.body.getReader(), r = parseInt(res.headers.get('X-Rate'), 10) || rate || 48000;
       var pump = function () {
         rd.read().then(function (x) {
-          if (gen !== pcGen) { try { rd.cancel(); } catch (e) {} return; }
+          if (gen !== pcGen) { try { rd.cancel(); } catch (e) { /* best effort: the old download may have finished already */ } return; }
           if (x.done) { retry(); return; }
           pcFeed(x.value, r, gen); pump();
         }, retry);
@@ -1906,7 +1906,7 @@ function pcStart(rate) {
 function pcStop() {
   if (!pcOn && !pcEl) return;
   pcOn = false; pcGen++; pcHeld = null;
-  if (pcEl) { try { pcEl.pause(); pcEl.src = ''; } catch (e) {} pcEl = null; }
+  if (pcEl) { try { pcEl.pause(); pcEl.src = ''; } catch (e) { /* best effort: stopping the old player */ } pcEl = null; }
 }
 function fileTick() {
   if (!st || st.sound !== 'files' || !st.seq) { if (player && !player.paused) player.pause(); if (vplayer && !vplayer.paused) vplayer.pause(); return; }
@@ -1930,9 +1930,9 @@ function fileTick() {
   }
   if (st.seq !== playSeq) {
     playSeq = st.seq; fileErr = 0; playBlocked = '';
-    player.src = 'song?s=' + st.seq; try { player.load(); } catch (e) {}
-    if (st.video) { vplayer.src = 'song?s=' + st.seq + '&picture=1'; try { vplayer.load(); } catch (e) {} }
-    else if (vplayer.getAttribute('src')) { vplayer.removeAttribute('src'); try { vplayer.load(); } catch (e) {} }
+    player.src = 'song?s=' + st.seq; try { player.load(); } catch (e) { /* best effort: the player reports its own errors */ }
+    if (st.video) { vplayer.src = 'song?s=' + st.seq + '&picture=1'; try { vplayer.load(); } catch (e) { /* best effort: the player reports its own errors */ } }
+    else if (vplayer.getAttribute('src')) { vplayer.removeAttribute('src'); try { vplayer.load(); } catch (e) { /* best effort: the player reports its own errors */ } }
   }
   if (st.playing && player.paused && !player.ended && !fileErr) {
     var p = player.play(); if (p && p.catch) p.catch(function (e) { playBlocked = e.name || 'blocked'; });
@@ -1946,8 +1946,8 @@ function syncPicture() {
   if (player.paused || player.ended || fileErr) { if (!vplayer.paused) vplayer.pause(); return; }
   if (vplayer.readyState < 1) return;
   var d = vplayer.currentTime - player.currentTime;
-  if (Math.abs(d) > 0.35) { try { vplayer.currentTime = player.currentTime + 0.1; } catch (e) {} }
-  if (vplayer.paused) { var q = vplayer.play(); if (q && q.catch) q.catch(function () {}); }
+  if (Math.abs(d) > 0.35) { try { vplayer.currentTime = player.currentTime + 0.1; } catch (e) { /* best effort: the video may not be ready to jump yet */ } }
+  if (vplayer.paused) { var q = vplayer.play(); if (q && q.catch) q.catch(function () { /* deliberate: the browser may refuse to play until a click */ }); }
 }
 function audioTick() {
   if (st && st.sound === 'pc') pcStart(st.rate); else pcStop();
@@ -2054,7 +2054,7 @@ function poll() {
   x.timeout = 3000;
   x.onload = function () {
     polling = false;
-    try { var s = JSON.parse(x.responseText); s.key = s.title + '|' + s.artist + '|' + s.album; st = s; gotAt = Date.now(); fails = 0; audioTick(); tick(); } catch (e) {}
+    try { var s = JSON.parse(x.responseText); s.key = s.title + '|' + s.artist + '|' + s.album; st = s; gotAt = Date.now(); fails = 0; audioTick(); tick(); } catch (e) { /* deliberate: a broken answer is skipped; the next poll tries again */ }
     later(1000);
   };
   x.onerror = x.ontimeout = function () { polling = false; fails++; later(2000); };
@@ -2584,7 +2584,7 @@ function Get-PlaylistSong([string]$Playlist) {
     foreach ($line in (Get-Content -LiteralPath $Playlist -Encoding $enc)) {
         $l = $line.Trim()
         if (-not $l -or $l.StartsWith('#')) { continue }
-        if ($l -match '^file:///') { try { $l = ([Uri]$l).LocalPath } catch { continue } }
+        if ($l -match '^file:///') { try { $l = ([Uri]$l).LocalPath } catch { Write-AppLog "Skipped a playlist line that isn't a usable file address ($l): $($_.Exception.Message)"; continue } }
         elseif ($l -match '^[a-z][a-z0-9+.-]*://') { continue }   # internet streams aren't music files
         try { if (-not [IO.Path]::IsPathRooted($l)) { $l = Join-Path $base $l }; [IO.Path]::GetFullPath($l) } catch { Write-Verbose "bad line $l" }
     }
@@ -3103,7 +3103,7 @@ function Start-Show {
 
 function Get-RunningApp([string]$StatusJson) {
     <# The app the Chromecast is running, from its status: $null when it's idle (or showing our page). #>
-    try { $j = $StatusJson | ConvertFrom-Json } catch { return $null }
+    try { $j = $StatusJson | ConvertFrom-Json } catch { return $null }  # deliberate: an unreadable status counts as idle; this runs on every status check
     foreach ($a in @($j.status.applications)) {
         if (-not $a) { continue }
         if ($a.isIdleScreen -or $a.appId -eq [NowPlayingTV.CastClient]::DashCastApp -or $a.displayName -match '^(Backdrop|Ambient)') { continue }
@@ -3258,7 +3258,7 @@ function Get-CoverTint([byte[]]$Bytes) {
         if ($max -lt 1) { return '' }
         $scale = 170 / $max   # same hue, a fixed brightness
         return ('{0},{1},{2}' -f [int]($r * $scale), [int]($g * $scale), [int]($b * $scale))
-    } catch { return '' }
+    } catch { return '' }  # deliberate: no tint from this cover, so the plain background
 }
 
 function Get-SongPosition($Now) {

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.03] - 2026-12-26
+
+### Changed
+- A playlist line with a file address the app can't read is still skipped, but it now says so in its log instead of saying nothing.
+- Notes in the code now explain the other places where the app ignores a problem on purpose. Nothing else works differently.
+
 ## [1.02] - 2026-12-26
 
 ### Changed
