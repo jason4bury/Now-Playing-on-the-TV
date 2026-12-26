@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Now Playing on the TV v<version>".
 $script:AppName     = 'Now Playing on the TV'
-$script:AppVersion  = '1.01'
+$script:AppVersion  = '1.02'
 $script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Now-Playing-on-the-TV'
@@ -875,10 +875,24 @@ public static class CastClient {
         if (!ar.AsyncWaitHandle.WaitOne(5000)) { try { client.Close(); } catch { } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
         try { client.EndConnect(ar); }
         catch (Exception) { try { client.Close(); } catch { } throw new InvalidOperationException("The Chromecast at " + ip + " didn't answer. Is the TV switched on?"); }
+        // A device that connects but then says nothing is given up on after WaitSeconds (the handshake and every read).
+        client.ReceiveTimeout = WaitSeconds * 1000; client.SendTimeout = WaitSeconds * 1000;
         System.Net.Security.SslStream s = new System.Net.Security.SslStream(client.GetStream(), false, (a, c, ch, e) => true);
-        s.AuthenticateAsClient(ip);
-        s.ReadTimeout = 8000;
+        try { s.AuthenticateAsClient(ip); }
+        catch (Exception e) { try { s.Close(); client.Close(); } catch { } if (TimedOut(e)) throw new InvalidOperationException(NoAnswer(ip)); throw; }
+        s.ReadTimeout = WaitSeconds * 1000;
         return s;
+    }
+
+    /// <summary>How long to wait for the Chromecast to answer before giving up.</summary>
+    public const int WaitSeconds = 15;
+    static string NoAnswer(string ip) { return "The Chromecast at " + ip + " didn't answer within " + WaitSeconds + " seconds. Check the TV is switched on, then try again."; }
+    static bool TimedOut(Exception e) {
+        for (Exception x = e; x != null; x = x.InnerException) {
+            System.Net.Sockets.SocketException se = x as System.Net.Sockets.SocketException;
+            if (se != null && se.SocketErrorCode == System.Net.Sockets.SocketError.TimedOut) return true;
+        }
+        return false;
     }
 
     /// <summary>The Chromecast's own status (what app it's running, whether the TV is in standby), as its JSON. Throws with a plain message if it can't be reached.</summary>
@@ -888,7 +902,7 @@ public static class CastClient {
         try {
             Send(s, "sender-1", "receiver-0", ConnNs, "{\"type\":\"CONNECT\"}");
             Send(s, "sender-1", "receiver-0", RecvNs, "{\"type\":\"GET_STATUS\",\"requestId\":" + (requestId++) + "}");
-            DateTime end = DateTime.Now.AddSeconds(8);
+            DateTime end = DateTime.Now.AddSeconds(WaitSeconds);
             while (DateTime.Now < end) {
                 string[] m = Read(s);
                 if (m == null) break;
@@ -919,6 +933,7 @@ public static class CastClient {
 
     static string Plain(Exception e, string ip) {
         if (e is InvalidOperationException) return e.Message;
+        if (TimedOut(e)) return NoAnswer(ip);
         return "The Chromecast at " + ip + " couldn't be reached (" + e.Message + ")";
     }
 
@@ -946,7 +961,7 @@ public static class CastClient {
         // Wait for the receiver to say the app is running, and get its transport id.
         DateTime end = DateTime.Now.AddSeconds(20);
         appTransport = null; appSession = null;
-        s.ReadTimeout = 20000;
+        s.ReadTimeout = WaitSeconds * 1000;   // the TV says something every few seconds while DashCast starts
         while (DateTime.Now < end && appTransport == null) {
             string[] m = Read(s);
             if (m == null) break;
@@ -1518,6 +1533,7 @@ When nothing is playing (or the player has been closed), the TV shows a calm clo
 
 IF YOUR TV ISN'T FOUND
 The TV must be switched on (or allowed to be woken by casting) and on the same network as this PC. Click Look again after switching it on. If it still isn't found, your router may block the way Chromecasts are found: open Settings and type the TV's address (in the Google Home app: the TV, Settings, Device information; or in the TV's own network settings). It's then in the list as "Chromecast at" the address. Clear empties the box.
+If the TV doesn't answer within 15 seconds, the app stops waiting and says so.
 
 WINDOWS FIREWALL
 The TV gets the page from this PC, through a small web server built into the app (on port 8781, or the next free one). The first time you click Show on TV, Windows may ask whether to let Windows PowerShell use the network. Tick Private networks and click Allow. If you clicked Cancel, the TV shows a "page can't be reached" message, or stays blank, and the app says the TV couldn't reach this PC. To put it right: Windows Security, Firewall & network protection, Allow an app through firewall, Change settings, then tick Private beside Windows PowerShell (or add it with Allow another app). Then click Show on TV again.

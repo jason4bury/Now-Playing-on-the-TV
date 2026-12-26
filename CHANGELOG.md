@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.02] - 2026-12-26
+
+### Changed
+- A Chromecast that connects but then says nothing is given up on after 15 seconds, with a plain message ("The Chromecast at ... didn't answer within 15 seconds. Check the TV is switched on, then try again.") and Try again, instead of the app waiting for ever. Help says so.
+
 ## [1.01] - 2026-12-21
 
 ### Added
