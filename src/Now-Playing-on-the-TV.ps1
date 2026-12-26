@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Now Playing on the TV v<version>".
 $script:AppName     = 'Now Playing on the TV'
-$script:AppVersion  = '1.03'
+$script:AppVersion  = '1.04'
 $script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Now-Playing-on-the-TV'
@@ -1153,10 +1153,10 @@ $tint = if ($script:Dark) {
     @{ Accent = $script:FillColour; Select = (Get-Mix $script:AccentColour '#FFFFFF' 0.2); Hover = (Get-Mix $script:AccentColour '#FFFFFF' 0.09); Band = (Get-Mix $script:AccentColour '#FFFFFF' 0.12) }
 }
 $script:Palette = if ($script:Dark) {
-    @{ Page = '#111619'; Card = '#192125'; Line = '#2B373C'; Ink = '#E5EEF0'; Soft = '#97A8AE'; AccentInk = '#FFFFFF'
+    @{ Page = '#111619'; Card = '#192125'; Line = '#2B373C'; ScrollThumb = '#2B373C'; Ink = '#E5EEF0'; Soft = '#97A8AE'; AccentInk = '#FFFFFF'
        Field = '#0F1416'; Good = '#6CC48A'; Warn = '#E8A93E'; Bad = '#F07178'; Shade = '#0B0F11' }
 } else {
-    @{ Page = '#F1F6F7'; Card = '#FFFFFF'; Line = '#D3DFE2'; Ink = '#14232A'; Soft = '#53656C'; AccentInk = '#FFFFFF'
+    @{ Page = '#F1F6F7'; Card = '#FFFFFF'; Line = '#D3DFE2'; ScrollThumb = '#798A8F'; Ink = '#14232A'; Soft = '#53656C'; AccentInk = '#FFFFFF'
        Field = '#FFFFFF'; Good = '#2E7D4F'; Warn = '#9A5B00'; Bad = '#B3261E'; Shade = '#E1EBEE' }
 }
 foreach ($k in $tint.Keys) { $script:Palette[$k] = $tint[$k] }
@@ -1228,7 +1228,7 @@ $script:Styles = @'
     </Style>
     <Style x:Key="BuThumb" TargetType="Thumb">
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
-        <Border x:Name="T" CornerRadius="4" Background="{Line}"/>
+        <Border x:Name="T" CornerRadius="4" Background="{ScrollThumb}"/>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Background" Value="{Soft}"/></Trigger>
           <Trigger Property="IsDragging" Value="True"><Setter TargetName="T" Property="Background" Value="{Accent}"/></Trigger>
