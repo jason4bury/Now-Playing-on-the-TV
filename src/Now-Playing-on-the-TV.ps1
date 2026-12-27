@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Now Playing on the TV v<version>".
 $script:AppName     = 'Now Playing on the TV'
-$script:AppVersion  = '1.04'
+$script:AppVersion  = '1.05'
 $script:Description = 'PowerShell/WPF tool for showing the song playing on the PC on a Chromecast TV, with its sound or your own music files and music videos'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Now-Playing-on-the-TV'
@@ -1484,112 +1484,172 @@ function Show-About {
 #  Help
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
-WHAT IT DOES
-Now Playing on the TV shows the song playing on this PC full screen on your TV: the cover, the title, the artist and the album, a bar showing how far through the song it is, and whether it's playing or paused. The TV changes by itself when the song does. If you like, the TV can play the sound too: either whatever this PC is playing, or songs and music videos from your own files (see SOUND ON THE TV). It works with any TV that has a Chromecast, or Chromecast built in (Google TV and Android TV sets, and many others).
-
-WHERE THE SONG COMES FROM
-It reads what's playing from Windows' own media controls: the same ones that show the song when you press a volume key. So it works with most music players and with music in a web browser: Spotify, Media Player, iTunes, foobar2000, MusicBee, VLC, YouTube Music in Edge or Chrome, and many more. The app playing it is shown under the song. If two players are open, it shows the one Windows has picked (normally the one you used last), or the one that's playing.
-Windows doesn't say what year an album came out, so the year isn't shown. Some players don't pass on the album, or send their own logo instead of the cover. Once the same picture has come with songs from different albums, it's known to be the player's logo and the drawn record is shown instead.
-
-SHOWING IT ON THE TV
+=== Getting started
+## What it does
+Now Playing on the TV shows the song playing on this PC full screen on your TV: the cover, the title, the artist and the album, a bar showing how far through the song it is, and whether it's playing or paused. The TV changes by itself when the song does.
+If you like, the TV can play the sound too: either whatever this PC is playing, or songs and music videos from your own files (see Sound on the TV). It works with any TV that has a Chromecast, or Chromecast built in (Google TV and Android TV sets, and many others).
+## Showing it on the TV
 1. Pick your TV in "Show it on". Chromecasts on your network are found by themselves; Look again searches once more (for example after switching the TV on).
 2. Click Show on TV. After a few seconds the TV shows the song.
 3. Stop puts the TV back to what it was showing before (its home screen).
 The TV is remembered, so next time it's already picked. If the TV is showing something else (such as YouTube or Netflix), you're asked first, as showing the song closes it.
+## Where the song comes from
+It reads what's playing from Windows' own media controls: the same ones that show the song when you press a volume key. So it works with most music players and with music in a web browser: Spotify, Media Player, iTunes, foobar2000, MusicBee, VLC, YouTube Music in Edge or Chrome, and many more.
+- The app playing it is shown under the song. If two players are open, it shows the one Windows has picked (normally the one you used last), or the one that's playing.
+- Windows doesn't say what year an album came out, so the year isn't shown.
+- Some players don't pass on the album, or send their own logo instead of the cover. Once the same picture has come with songs from different albums, it's known to be the player's logo and the drawn record is shown instead.
 
-SOUND ON THE TV
-"Sound on the TV" (in the ON THE TV box) picks what the TV plays:
-Picture only: the TV shows the song and the sound stays on this PC, as before.
-This PC's sound: whatever this PC is playing comes out of the TV too, from any player or web browser. The TV is about a second behind the PC, so for a while you may hear both. Tick "Mute this PC's speakers while the TV plays the sound" so you only hear the TV. The speakers are turned back on when you click Stop, pick another choice or close the app (and the next time the app starts, if it was closed in a hurry). Speakers you muted yourself are left muted.
-My music files: the TV plays songs and music videos from your own list itself, so the PC only has to stay switched on. The list is on the right of the window (see MY MUSIC FILES and MUSIC VIDEOS).
+=== Sound on the TV
+## What the TV plays
+"Sound on the TV" (in the On the TV box) picks what the TV plays:
+- Picture only: the TV shows the song and the sound stays on this PC, as before.
+- This PC's sound: whatever this PC is playing comes out of the TV too, from any player or web browser. The TV is about a second behind the PC, so for a while you may hear both.
+- My music files: the TV plays songs and music videos from your own list itself, so the PC only has to stay switched on. The list is on the right of the window (see My music).
 The TV's own volume sets how loud it is. If you hear nothing, turn the TV up, and check the TV isn't muted.
+## Muting this PC
+Tick "Mute this PC's speakers while the TV plays the sound" so you only hear the TV. The speakers are turned back on when you click Stop, pick another choice or close the app (and the next time the app starts, if it was closed in a hurry). Speakers you muted yourself are left muted.
 
-MY MUSIC FILES
-Add songs adds music files, Add folder adds every music file in a folder (and the folders inside it), and Add playlist adds the songs (and any music videos) in an .m3u or .m3u8 playlist. Add videos and Add video folder add music videos (see MUSIC VIDEOS). Songs and videos can be mixed in one list: a note in front of a line is a song, and a film strip is a music video. Remove takes the picked songs out of the list, Remove folder takes out every song from the picked song's folder, and Clear list empties it. Nothing is ever deleted: the files stay where they are.
-Play starts the list on the TV (it shows the song on the TV first, if it isn't showing already), and becomes Pause while it plays. Previous goes back a song (or to the start of the song, if it's been playing a few seconds), Next skips one, and Shuffle plays the list in a random order. Double-click a song to play it.
-The TV's remote: if your TV passes the remote's buttons on to the page, Play/Pause (or OK) pauses and plays, and Next and Previous (or right and left) skip. Not every TV does: if nothing happens, use the buttons here.
-
+=== My music
+## Your list
+- Add songs adds music files, Add folder adds every music file in a folder (and the folders inside it), and Add playlist adds the songs (and any music videos) in an .m3u or .m3u8 playlist.
+- Add videos and Add video folder add music videos (see Music videos).
+- Songs and videos can be mixed in one list: a note in front of a line is a song, and a film strip is a music video.
+- Remove takes the picked songs out of the list, Remove folder takes out every song from the picked song's folder, and Clear list empties it. Nothing is ever deleted: the files stay where they are.
+## Playing
+- Play starts the list on the TV (it shows the song on the TV first, if it isn't showing already), and becomes Pause while it plays.
+- Previous goes back a song (or to the start of the song, if it's been playing a few seconds), Next skips one, and Shuffle plays the list in a random order.
+- Double-click a song to play it.
+- The TV's remote: if your TV passes the remote's buttons on to the page, Play/Pause (or OK) pauses and plays, and Next and Previous (or right and left) skip. Not every TV does: if nothing happens, use the buttons here.
+## What the TV can play
 The TV can play MP3, M4A (AAC), FLAC, Ogg, Opus, WAV and WebM files. Windows Media (WMA) files can't be played by the TV, so they aren't added. If the TV can't play a song, it's skipped.
 The TV page shows each song's title, artist, album and cover from the file itself, or the folder's cover picture (cover.jpg or folder.jpg).
 
-MUSIC VIDEOS
+=== Music videos
+## Playing music videos
 The TV plays a music video full screen, with the title and artist in a banner along the bottom for the first few seconds, and a Paused sign while it's paused. The clock in the corner isn't shown over a video.
-Add videos adds music videos to the list, and Add video folder adds every music video in a folder (and the folders inside it). The title and artist come from the file's name, when it's named "Artist - Title" (such as ABBA - Waterloo.mp4).
-The TV can play MP4 videos (the usual kind, with H.264 pictures and AAC sound), and WebM and MKV videos it can show. Other kinds (such as MPG, AVI and WMV) aren't added: a video converter can turn them into MP4. If the TV can't play a video, or plays it with sound but no picture, it's skipped. If a video file has no sound in it at all (some downloaded videos don't), the app says so; a song playing as its music video plays as the song instead.
-
-Play the music video when there is one: tick this and a song in the list plays as its music video, if your music videos folder has one. The first time, you're asked where your music videos are (Settings has the folder, with Browse and Clear). Videos are matched by artist and title: "The Beatles"
- matches "Beatles", "&" matches "and", and notes such as "(Remastered 2011)", "(Official Video)" or "feat. Someone" are left out. A song with a music video has a film strip after its note in the list. If the TV can't play the video, the song itself plays instead.
+- Add videos adds music videos to the list, and Add video folder adds every music video in a folder (and the folders inside it).
+- The title and artist come from the file's name, when it's named "Artist - Title" (such as ABBA - Waterloo.mp4).
+## What the TV can play
+The TV can play MP4 videos (the usual kind, with H.264 pictures and AAC sound), and WebM and MKV videos it can show. Other kinds (such as MPG, AVI and WMV) aren't added: a video converter can turn them into MP4.
+- If the TV can't play a video, or plays it with sound but no picture, it's skipped.
+- If a video file has no sound in it at all (some downloaded videos don't), the app says so; a song playing as its music video plays as the song instead.
+## Play the music video when there is one
+Tick this and a song in the list plays as its music video, if your music videos folder has one. The first time, you're asked where your music videos are (Settings has the folder, with Browse and Clear).
+- Videos are matched by artist and title: "The Beatles" matches "Beatles", "&" matches "and", and notes such as "(Remastered 2011)", "(Official Video)" or "feat. Someone" are left out.
+- A song with a music video has a film strip after its note in the list.
+- If the TV can't play the video, the song itself plays instead.
 Music videos are often smaller than a modern TV's screen (many older ones are 480 lines), so they may look soft on a big TV. That's the video, not the app.
 
-THE TV PAGE
+=== The TV page
+## What it shows
 The TV shows a large cover (or a drawn record, if the song has no cover), the title, the artist and the album, the time gone and the length of the song, and a Paused sign while it's paused. The background takes a hint of the cover's colours.
-Keep showing the song while it's paused: when this is ticked (the start setting), a paused song stays on the TV. Untick it to show the clock instead once a song has been paused for a minute.
-Clock in the corner: shows the time in the top corner of the TV page.
+- Keep showing the song while it's paused: when this is ticked (the start setting), a paused song stays on the TV. Untick it to show the clock instead once a song has been paused for a minute.
+- Clock in the corner: shows the time in the top corner of the TV page.
+- Preview in browser opens the TV page in your web browser on this PC, so you can see what the TV will show.
 The page moves a few pixels now and then, so nothing stays in exactly the same place. That looks after OLED TVs, which can keep a faint shadow of a picture left on the screen for hours.
-Preview in browser opens the TV page in your web browser on this PC, so you can see what the TV will show.
-
-NOTHING PLAYING
+## Nothing playing
 When nothing is playing (or the player has been closed), the TV shows a calm clock with the date and "Nothing playing". The song comes back by itself when you play some music.
 
-IF YOUR TV ISN'T FOUND
-The TV must be switched on (or allowed to be woken by casting) and on the same network as this PC. Click Look again after switching it on. If it still isn't found, your router may block the way Chromecasts are found: open Settings and type the TV's address (in the Google Home app: the TV, Settings, Device information; or in the TV's own network settings). It's then in the list as "Chromecast at" the address. Clear empties the box.
+=== If it doesn't work
+## If your TV isn't found
+The TV must be switched on (or allowed to be woken by casting) and on the same network as this PC. Click Look again after switching it on.
+If it still isn't found, your router may block the way Chromecasts are found: open Settings and type the TV's address (in the Google Home app: the TV, Settings, Device information; or in the TV's own network settings). It's then in the list as "Chromecast at" the address. Clear empties the box.
 If the TV doesn't answer within 15 seconds, the app stops waiting and says so.
-
-WINDOWS FIREWALL
-The TV gets the page from this PC, through a small web server built into the app (on port 8781, or the next free one). The first time you click Show on TV, Windows may ask whether to let Windows PowerShell use the network. Tick Private networks and click Allow. If you clicked Cancel, the TV shows a "page can't be reached" message, or stays blank, and the app says the TV couldn't reach this PC. To put it right: Windows Security, Firewall & network protection, Allow an app through firewall, Change settings, then tick Private beside Windows PowerShell (or add it with Allow another app). Then click Show on TV again.
-
-IF IT STOPS SHOWING
+## Windows Firewall
+The TV gets the page from this PC, through a small web server built into the app (on port 8781, or the next free one). The first time you click Show on TV, Windows may ask whether to let Windows PowerShell use the network. Tick Private networks and click Allow.
+If you clicked Cancel, the TV shows a "page can't be reached" message, or stays blank, and the app says the TV couldn't reach this PC. To put it right:
+1. Windows Security, Firewall & network protection, Allow an app through firewall, Change settings.
+2. Tick Private beside Windows PowerShell (or add it with Allow another app).
+3. Click Show on TV again.
+## If it stops showing
 If the TV is switched off, something else is cast to it, or the network drops, the app says so and shows Try again. Click it to put the song back on the TV.
 The TV opens the page with DashCast, a free app that Chromecasts use for showing web pages. It's started by itself: nothing needs installing on the TV. As it starts, DashCast shows a line of grey writing along the bottom of the TV for a second or two, such as "Waiting for address" or "Force loading:" with this PC's address. That's normal and goes by itself: it isn't an error.
 
-KEYBOARD
-F1: this Help.
-
-SETTINGS
-Settings has the look (Light, Dark or the same as Windows, the start setting; used from the next start), your music videos folder (for "Play the music video when there is one") and the address of a Chromecast that isn't found by itself.
-
-WHERE YOUR SETTINGS ARE KEPT
+=== More
+## Keyboard
+- F1: this Help.
+## Settings
+- The look (Light, Dark or the same as Windows, the start setting; used from the next start).
+- Your music videos folder (for "Play the music video when there is one").
+- The address of a Chromecast that isn't found by itself.
+## Where your settings are kept
 The TV you picked, the ticks, the sound choice, your list of music files and videos (where they are, not the files), your music videos folder and where the window was are kept on this PC in %APPDATA%\Now Playing on the TV\settings.json. Nothing is sent anywhere except to your own TV, on your own network.
-
 '@
 
 function Show-Help {
-    <# Help, scrolled to a section if one is named (its heading, such as 'WINDOWS FIREWALL'). #>
-    param([string]$Section)
+    <# Help, one page per topic (buttons along the top). -Topic opens a page, such as More. #>
+    param([string]$Topic = 'Getting started', $Owner = $script:Window)
     $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="720" Height="640" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="13.5" Background="{Card}" Foreground="{Ink}">
+        Width="1100" Height="880" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14.5" Background="{Card}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
   </Window.Resources>
-  <DockPanel Margin="22,18,22,16">
+  <DockPanel Margin="24,18,24,16">
+    <WrapPanel x:Name="HelpTabs" DockPanel.Dock="Top" Margin="0,0,0,14"/>
     <Button x:Name="HelpClose" DockPanel.Dock="Bottom" Content="Close" HorizontalAlignment="Right" MinWidth="80" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
-    <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,10,0"/></ScrollViewer>
+    <Border BorderBrush="{Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+      <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,14,0" MaxWidth="880" HorizontalAlignment="Left"/></ScrollViewer>
+    </Border>
   </DockPanel>
 </Window>
 '@
-    $w = New-XamlWindow $x $script:Window
+    $w = New-XamlWindow $x $Owner
     $w.Title = "$script:AppName Help"
-    $hostPanel = $w.FindName('HelpHost'); $scroll = $w.FindName('HelpScroll')
-    $sections = @{}
-    $tb = $null
+    $pages = [ordered]@{}
+    $name = ''
     foreach ($line in ($script:HelpText -split "`r?`n")) {
-        $isHead = $line -cmatch '^[A-Z][A-Z0-9 ,:?'']+$'
-        if ($isHead -or -not $tb) {
+        if ($line -match '^=== (.+)$') { $name = $Matches[1]; $pages[$name] = New-Object System.Collections.Generic.List[string]; continue }
+        if ($name) { $pages[$name].Add($line) }
+    }
+    $state = @{ Window = $w; Pages = $pages; Host = $w.FindName('HelpHost'); Scroll = $w.FindName('HelpScroll'); Tabs = $w.FindName('HelpTabs'); Buttons = @{} }
+    $state.Show = {
+        param($st, [string]$Page)
+        $hostPanel = $st.Host
+        $hostPanel.Children.Clear()
+        foreach ($k in $st.Buttons.Keys) {
+            $b = $st.Buttons[$k]
+            if ($k -eq $Page) { $b.Style = $st.Window.FindResource('Accent') } else { $b.ClearValue([Windows.FrameworkElement]::StyleProperty) }
+        }
+        $title = New-Object Windows.Controls.TextBlock
+        $title.Text = $Page; $title.FontSize = 22; $title.FontWeight = 'SemiBold'; $title.Margin = '0,0,0,4'
+        [void]$hostPanel.Children.Add($title)
+        foreach ($line in $st.Pages[$Page]) {
+            if (-not $line.Trim()) { continue }
             $tb = New-Object Windows.Controls.TextBlock
-            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 21
+            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 22
+            if ($line -match '^## (.+)$') {
+                $tb.Text = $Matches[1]; $tb.FontWeight = 'SemiBold'; $tb.FontSize = 16; $tb.Foreground = Get-Brush 'Accent'; $tb.Margin = '0,16,0,6'
+                [void]$hostPanel.Children.Add($tb); continue
+            }
+            $mark = ''
+            if ($line -match '^(\d+)\. (.+)$') { $mark = "$($Matches[1])."; $line = $Matches[2] }
+            elseif ($line -match '^- (.+)$') { $mark = [string][char]0x2022; $line = $Matches[1] }
+            if ($mark) {
+                $row = New-Object Windows.Controls.DockPanel
+                $row.Margin = '6,2,0,4'
+                $m = New-Object Windows.Controls.TextBlock
+                $m.Text = $mark; $m.Width = 26; $m.Foreground = Get-Brush 'Accent'; $m.FontWeight = 'SemiBold'; $m.LineHeight = 22
+                [Windows.Controls.DockPanel]::SetDock($m, 'Left')
+                $tb.Text = $line
+                [void]$row.Children.Add($m); [void]$row.Children.Add($tb)
+                [void]$hostPanel.Children.Add($row); continue
+            }
+            $tb.Text = $line; $tb.Margin = '0,0,0,6'
             [void]$hostPanel.Children.Add($tb)
-            if ($isHead) { $sections[$line] = $tb }
-        } elseif ($tb.Inlines.Count) { $tb.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
-        $run = New-Object Windows.Documents.Run $line
-        if ($isHead) { $run.FontWeight = 'SemiBold'; $run.Foreground = Get-Brush 'Accent' }
-        $tb.Inlines.Add($run)
+        }
+        $st.Scroll.ScrollToTop()
     }
-    if ($Section -and $sections[$Section]) {
-        $target = $sections[$Section]
-        $w.Add_ContentRendered({ $scroll.ScrollToVerticalOffset($target.TranslatePoint((New-Object Windows.Point 0, 0), $hostPanel).Y) }.GetNewClosure())
+    foreach ($p in $pages.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Content = $p; $b.Margin = '0,0,8,8'; $b.MinWidth = 90; $b.Tag = @{ St = $state; Page = $p }
+        $b.Add_Click({ & $this.Tag.St.Show $this.Tag.St $this.Tag.Page })
+        $state.Buttons[$p] = $b
+        [void]$state.Tabs.Children.Add($b)
     }
+    if (-not $pages.Contains($Topic)) { $Topic = @($pages.Keys)[0] }
+    & $state.Show $state $Topic
     $w.FindName('HelpClose').Add_Click({ [Windows.Window]::GetWindow($this).Close() })
     [void]$w.ShowDialog()
 }
